@@ -831,3 +831,191 @@ def test_understated_ses_misattribute_noise_as_between_domain_heterogeneity():
     # Here that flips the pre-registered verdict, in the direction that REFUSES the claim.
     assert understated["generalizable"] is False
     assert honest["generalizable"] is True
+
+
+# ---------------------------------------------------------------------------
+# clustered_sign_test — superseding Row B's pooled sign test
+# ---------------------------------------------------------------------------
+def test_attainable_p_floor_is_two_over_two_to_the_k():
+    assert es.min_attainable_p(3) == pytest.approx(0.25)
+    assert es.min_attainable_p(6) == pytest.approx(2 / 64)
+    assert es.min_attainable_p(11) == pytest.approx(2 / 2048)
+    assert es.min_attainable_p(11, "greater") == pytest.approx(1 / 2048)
+
+
+def test_three_clusters_cannot_reach_significance_at_all():
+    """The structural reason Row B's pooled sign test could not be rescued: with three domains
+    the clustered p-value floor is 0.25, so no cluster-level claim existed, however strong the
+    effect. Same failure shape as tau^2 being inestimable at k = 3."""
+    assert es.min_attainable_p(3) > 0.05
+    # Every unit positive and large, three domains: still cannot clear 0.05.
+    v = [0.9] * 8 + [0.8] * 8 + [0.95] * 8
+    c = ["4G3O"] * 8 + ["3DKM"] * 8 + ["3L1X"] * 8
+    r = es.clustered_sign_test(v, c)
+    assert r["p_cluster_signflip"] >= 0.25
+    assert "no_significance_attainable" in r
+    # ...while the unit-level test it supersedes reports overwhelming significance.
+    assert r["p_naive_sign"] < 1e-5
+
+
+def test_exact_enumeration_matches_hand_arithmetic_at_k_three():
+    """Cluster means 1, 2, 3. Over the 8 sign assignments the statistic mean(s*means) takes
+    +-2, +-1.333.., +-0.666.., +-0 ... ; |T| >= |T_obs| = 2 happens for s = (+,+,+) and
+    (-,-,-) only, so p = 2/8."""
+    r = es.clustered_sign_test([1.0, 2.0, 3.0], ["a", "b", "c"])
+    assert r["cluster_weighted_mean"] == pytest.approx(2.0)
+    assert r["n_assignments"] == 8
+    assert r["exact"] is True
+    assert r["p_cluster_signflip"] == pytest.approx(2 / 8)
+
+
+def test_all_clusters_positive_at_k_eleven_hits_the_floor_exactly():
+    v, c = [], []
+    for d in range(11):
+        v += [0.2, 0.3, 0.1]
+        c += [f"dom{d}"] * 3
+    r = es.clustered_sign_test(v, c)
+    assert r["p_cluster_signflip"] == pytest.approx(2 / 2048)
+    assert r["p_cluster_signflip"] == pytest.approx(r["min_attainable_p"])
+    assert "at_resolution_floor" in r
+    assert "no_significance_attainable" not in r
+
+
+def test_naive_sign_test_reproduces_row_bs_published_number():
+    """Pins the number being superseded: 20 of 24 positive, two-sided binomial p ~ 0.0015,
+    reported as 0.002 in Row B."""
+    from scipy import stats as sps
+
+    v = [0.2] * 20 + [-0.2] * 4
+    c = ["4G3O"] * 8 + ["3DKM"] * 8 + ["3L1X"] * 8
+    r = es.clustered_sign_test(v, c)
+    assert r["n_positive"] == 20
+    assert r["n_nonzero"] == 24
+    assert r["p_naive_sign"] == pytest.approx(float(sps.binomtest(20, 24, 0.5).pvalue))
+    assert r["p_naive_sign"] == pytest.approx(0.00152, abs=1e-4)
+    # And the clustered test on the same data cannot go below 0.25.
+    assert r["p_cluster_signflip"] >= 0.25
+
+
+def test_cluster_weighting_differs_from_unit_pooling_when_sizes_differ():
+    """The weighting choice is load-bearing, not cosmetic: one big negative domain flips the
+    unit-pooled mean while the cluster-weighted mean stays positive."""
+    v = [-0.3] * 30 + [0.4] * 3 + [0.5] * 3 + [0.45] * 3
+    c = ["big"] * 30 + ["s1"] * 3 + ["s2"] * 3 + ["s3"] * 3
+    r = es.clustered_sign_test(v, c)
+    # Unit pooling: (30*-0.3 + 3*(0.4+0.5+0.45)) / 39 = -4.95/39 < 0
+    assert r["unit_weighted_mean"] == pytest.approx(-4.95 / 39)
+    # Cluster weighting: mean(-0.3, 0.4, 0.5, 0.45) > 0
+    assert r["cluster_weighted_mean"] == pytest.approx(0.2625)
+
+
+def test_design_effect_exceeds_one_under_within_cluster_correlation():
+    """Units inside a cluster that move together carry less information than their count
+    suggests, so the effective number of independent units is below n."""
+    v, c = [], []
+    for d, offset in enumerate([0.5, -0.4, 0.45, -0.35, 0.4, -0.3, 0.5, -0.45]):
+        v += [offset] * 10  # perfectly correlated within cluster
+        c += [f"d{d}"] * 10
+    r = es.clustered_sign_test(v, c)
+    assert r["design_effect"] > 1.5
+    assert r["effective_n_units"] < r["n_units"]
+
+
+def test_design_effect_near_one_without_within_cluster_structure():
+    rng = np.random.default_rng(11)
+    v = rng.normal(0.0, 1.0, 200)
+    c = [f"d{i % 10}" for i in range(200)]  # cluster labels carry no signal
+    r = es.clustered_sign_test(v, c, n_boot=4000)
+    assert 0.5 < r["design_effect"] < 2.0
+
+
+def test_symmetric_null_does_not_produce_a_small_p():
+    v, c = [], []
+    for d, m in enumerate([0.3, -0.3, 0.25, -0.25, 0.2, -0.2, 0.35, -0.35]):
+        v += [m, m + 0.05, m - 0.05]
+        c += [f"d{d}"] * 3
+    r = es.clustered_sign_test(v, c)
+    assert r["cluster_weighted_mean"] == pytest.approx(0.0, abs=1e-9)
+    assert r["p_cluster_signflip"] > 0.5
+
+
+def test_sign_flip_p_is_invariant_to_positive_rescaling():
+    v = [0.3, -0.1, 0.4, 0.2, -0.05, 0.25, 0.15, 0.35, -0.2]
+    c = ["a"] * 3 + ["b"] * 3 + ["c"] * 3
+    a = es.clustered_sign_test(v, c)
+    b = es.clustered_sign_test([10.0 * x for x in v], c)
+    assert a["p_cluster_signflip"] == pytest.approx(b["p_cluster_signflip"])
+    assert a["n_positive"] == b["n_positive"]
+
+
+def test_one_sided_alternatives_halve_the_floor_and_differ():
+    v, c = [], []
+    for d in range(11):
+        v += [0.2, 0.3]
+        c += [f"d{d}"] * 2
+    greater = es.clustered_sign_test(v, c, alternative="greater")
+    less = es.clustered_sign_test(v, c, alternative="less")
+    assert greater["p_cluster_signflip"] == pytest.approx(1 / 2048)
+    assert less["p_cluster_signflip"] == pytest.approx(1.0)
+    assert greater["min_attainable_p"] == pytest.approx(1 / 2048)
+
+
+def test_sampled_path_above_the_exact_threshold_is_reproducible():
+    v, c = [], []
+    for d in range(20):
+        v += [0.2, 0.1, 0.3]
+        c += [f"d{d}"] * 3
+    a = es.clustered_sign_test(v, c, n_perm=4000, seed=5)
+    b = es.clustered_sign_test(v, c, n_perm=4000, seed=5)
+    assert a["exact"] is False
+    assert a["n_assignments"] == 4000
+    assert a["p_cluster_signflip"] == b["p_cluster_signflip"]
+    # The observed assignment stays in the reference set, so the p-value is never zero.
+    assert a["p_cluster_signflip"] >= 1 / 4000
+
+
+def test_zero_values_are_excluded_from_signs_and_counted():
+    v = [0.2, 0.0, -0.1, 0.3, 0.0, 0.25, 0.4, -0.2, 0.1]
+    c = ["a"] * 3 + ["b"] * 3 + ["c"] * 3
+    r = es.clustered_sign_test(v, c)
+    assert r["n_zero_excluded_from_signs"] == 2
+    assert r["n_nonzero"] == 7
+    assert r["n_positive"] == 5
+
+
+def test_single_unit_clusters_are_flagged_not_dropped():
+    r = es.clustered_sign_test([0.2, 0.3, 0.1, 0.4], ["a", "a", "b", "c"])
+    assert r["k_clusters"] == 3
+    assert r["single_unit_clusters"] == ["b", "c"]
+
+
+def test_cluster_bootstrap_interval_is_reported_for_size():
+    v, c = [], []
+    for d in range(11):
+        v += [0.2, 0.3, -0.1]
+        c += [f"d{d}"] * 3
+    r = es.clustered_sign_test(v, c)
+    lo, hi = r["cluster_boot_ci95_fraction_positive"]
+    assert 0.0 <= lo <= hi <= 1.0
+    mlo, mhi = r["cluster_boot_ci95_median"]
+    assert mlo <= r["median"] <= mhi
+
+
+def test_fewer_than_three_clusters_is_refused():
+    for c in (["a", "a", "b", "b"], ["a", "a", "a"]):
+        r = es.clustered_sign_test([0.1, 0.2, 0.3, 0.4][: len(c)], c)
+        assert r["valid"] is False
+        assert "cluster-level test can reach" in r["reason"]
+        assert "p_cluster_signflip" not in r
+
+
+def test_non_finite_values_and_length_mismatch_refused():
+    with pytest.raises(ValueError, match="non-finite"):
+        es.clustered_sign_test([0.1, float("nan"), 0.3], ["a", "b", "c"])
+    with pytest.raises(ValueError, match="differ in length"):
+        es.clustered_sign_test([0.1, 0.2, 0.3], ["a", "b"])
+
+
+def test_unknown_alternative_refused():
+    with pytest.raises(ValueError, match="unknown alternative"):
+        es.clustered_sign_test([0.1, 0.2, 0.3], ["a", "b", "c"], alternative="positive")

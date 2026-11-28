@@ -914,3 +914,239 @@ def meta_analyze(
     if not reml_converged and method == "reml":
         out["reason"] = f"REML did not reach its fixed point; tau^2={tau2:.6g} is the last iterate"
     return out
+
+
+# ---------------------------------------------------------------------------
+# Domain-clustered sign test (Row C Study 2, superseding Row B's pooled sign test)
+# ---------------------------------------------------------------------------
+_EXACT_MAX_CLUSTERS = 16  # 2**16 = 65536 sign assignments; above this the test samples
+
+
+def min_attainable_p(k_clusters: int, alternative: str = "two-sided") -> float:
+    """Smallest p-value a cluster-level sign-flip test can return with `k_clusters` clusters.
+
+    There are only `2**k` sign assignments, so the p-value is quantised in units of `2**-k`.
+    Two-sided it is `2/2**k`, because flipping every cluster's sign reproduces the observed
+    statistic's magnitude. **This is why Row B's pooled sign test could not be rescued.** With
+    three domains the floor is 0.25: even if every position pair in all three had been
+    positive, no clustered test could have reached conventional significance. Its reported
+    p = 0.002 was not merely anti-conservative, it was outside the attainable range — the same
+    structural failure as tau^2 being inestimable at k = 3 in `meta_analyze`.
+
+        k =  3 -> 0.25        k =  6 -> 0.031
+        k = 11 -> 0.00098     k = 32 -> 4.7e-10
+    """
+    if k_clusters < 1:
+        raise ValueError(f"k_clusters={k_clusters} must be >= 1")
+    base = 2.0 ** (-k_clusters)
+    return float(2 * base) if alternative == "two-sided" else float(base)
+
+
+def _signflip_null(cluster_means: np.ndarray, alternative: str, n_perm, rng):
+    """Null distribution of the cluster-weighted mean under cluster-level sign flipping.
+
+    The exchangeable unit is a whole cluster: pairs inside a domain share constituent single
+    mutations, the backbone and the assay batch, so only the domain's sign may be flipped, and
+    all of its units move together. Exact enumeration while `2**k` is small, sampled above
+    (with the observed all-positive assignment always included, so the p-value cannot be zero).
+    """
+    k = len(cluster_means)
+    t_obs = float(cluster_means.mean())
+    if k <= _EXACT_MAX_CLUSTERS:
+        # Rows of +-1 over all 2**k assignments, built from the bits of 0..2**k-1.
+        idx = np.arange(2**k, dtype=np.uint32)[:, None]
+        bits = (idx >> np.arange(k, dtype=np.uint32)[None, :]) & 1
+        signs = 1.0 - 2.0 * bits
+        exact = True
+        n_used = 2**k
+    else:
+        n_perm = int(n_perm or 20000)
+        signs = rng.choice([-1.0, 1.0], size=(n_perm, k))
+        signs[0, :] = 1.0  # keep the observed assignment in the reference set
+        exact = False
+        n_used = n_perm
+    t_null = (signs * cluster_means[None, :]).mean(axis=1)
+    if alternative == "two-sided":
+        p = float((np.abs(t_null) >= abs(t_obs) - 1e-15).sum() / n_used)
+    elif alternative == "greater":
+        p = float((t_null >= t_obs - 1e-15).sum() / n_used)
+    elif alternative == "less":
+        p = float((t_null <= t_obs + 1e-15).sum() / n_used)
+    else:
+        raise ValueError(f"unknown alternative {alternative!r}")
+    return t_obs, p, exact, n_used
+
+
+def clustered_sign_test(
+    values: Sequence[float],
+    clusters: Sequence,
+    *,
+    alternative: str = "two-sided",
+    n_perm: int = None,
+    seed: int = 20261128,
+    n_boot: int = 2000,
+) -> Dict:
+    """Is a per-unit statistic positive, testing at the CLUSTER level rather than the unit level.
+
+    Built for Row C Study 2's within-position-pair claim: per position pair, the Spearman
+    correlation of experimental on model epistasis across substitution identities, with the
+    position pairs clustered by domain.
+
+    **What this supersedes.** Row B pooled 24 position pairs from three domains and ran a plain
+    sign test: 20/24 positive, p = 0.002. Pairs inside a domain share constituent single
+    mutations, the backbone and the assay batch, so 24 is not 24 independent units and that
+    p-value is anti-conservative. Worse, see `min_attainable_p`: at three clusters the smallest
+    attainable clustered p is 0.25, so no cluster-level claim existed at all. This function
+    reports the naive numbers beside the clustered ones, and returns `min_attainable_p` on every
+    call so a clustered p-value cannot be read without the floor that bounds it.
+
+    **Primary: cluster-level sign flipping**, exact by enumeration while `2**k <= 65536`. The
+    statistic is the mean over clusters of each cluster's mean value — **equal weight per
+    cluster**, because qualifying pairs run 7-18 per domain and per-pair pooling would let one
+    domain carry three times another's weight on a question about domains. The per-pair-pooled
+    statistic is returned as `unit_weighted` so the difference is visible rather than assumed
+    negligible.
+
+    **Also returned**: a cluster bootstrap (resampling whole clusters) interval for the pooled
+    proportion positive and the median, since a p-value above a floor still says nothing about
+    size; and a `design_effect` — cluster-bootstrap variance of the unit-weighted mean over the
+    variance an independence assumption would give — with the implied effective number of
+    independent units.
+
+    Exact zeros are excluded from sign counts (a zero correlation has no sign) and reported as
+    excluded; they are retained in the means, where they are informative.
+    """
+    v = np.asarray(values, dtype=float)
+    if v.ndim != 1:
+        raise ValueError("values must be 1-D")
+    if len(clusters) != v.shape[0]:
+        raise ValueError(f"values and clusters differ in length: {v.shape[0]} vs {len(clusters)}")
+    if not np.isfinite(v).all():
+        raise ValueError("values contains non-finite entries; drop or impute them deliberately")
+
+    keys, index = _group_index(clusters)
+    k = len(keys)
+    n = int(v.shape[0])
+
+    if k < 3:
+        return {
+            "k_clusters": k,
+            "n_units": n,
+            "valid": False,
+            "reason": (
+                f"k={k} clusters: the smallest attainable clustered p-value is "
+                f"{min_attainable_p(k) if k >= 1 else float('nan'):.3g}, so no cluster-level "
+                "test can reach conventional significance. Returning a p-value here would "
+                "invite exactly the misreading this test exists to prevent (Row B, k=3)."
+            ),
+        }
+
+    per_cluster = []
+    cluster_means = np.empty(k, dtype=float)
+    for i, key in enumerate(keys):
+        idx = np.asarray(index[key], dtype=int)
+        vals = v[idx]
+        cluster_means[i] = float(vals.mean())
+        pos = int((vals > 0).sum())
+        zero = int((vals == 0).sum())
+        per_cluster.append(
+            {
+                "cluster": key,
+                "n_units": int(vals.size),
+                "mean": float(vals.mean()),
+                "median": float(np.median(vals)),
+                "n_positive": pos,
+                "n_zero": zero,
+                "fraction_positive": float(pos / (vals.size - zero)) if vals.size > zero else float("nan"),
+                "single_unit_cluster": bool(vals.size == 1),
+            }
+        )
+
+    rng = np.random.default_rng(seed)
+    t_obs, p_cluster, exact, n_used = _signflip_null(cluster_means, alternative, n_perm, rng)
+
+    nonzero = v[v != 0]
+    n_zero = int((v == 0).sum())
+    n_pos = int((nonzero > 0).sum())
+    p_naive_sign = (
+        float(stats.binomtest(n_pos, len(nonzero), 0.5, alternative="two-sided").pvalue)
+        if len(nonzero)
+        else float("nan")
+    )
+    try:
+        p_naive_wilcoxon = float(stats.wilcoxon(v).pvalue)
+    except Exception:  # noqa: BLE001 - degenerate input, reported as nan rather than guessed
+        p_naive_wilcoxon = float("nan")
+
+    # Cluster bootstrap: whole clusters resampled with replacement.
+    boot_prop, boot_median, boot_unit_mean = [], [], []
+    for _ in range(n_boot):
+        pick = rng.integers(0, k, size=k)
+        pooled = np.concatenate([v[np.asarray(index[keys[j]], dtype=int)] for j in pick])
+        nz = pooled[pooled != 0]
+        if nz.size:
+            boot_prop.append(float((nz > 0).mean()))
+        boot_median.append(float(np.median(pooled)))
+        boot_unit_mean.append(float(pooled.mean()))
+
+    def _ci(samples):
+        return (
+            [float(np.percentile(samples, 2.5)), float(np.percentile(samples, 97.5))] if samples else [float("nan")] * 2
+        )
+
+    var_cluster = float(np.var(boot_unit_mean, ddof=1)) if len(boot_unit_mean) > 1 else float("nan")
+    var_naive = float(np.var(v, ddof=1) / n) if n > 1 else float("nan")
+    design_effect = (
+        float(var_cluster / var_naive) if var_naive and math.isfinite(var_naive) and var_naive > 0 else float("nan")
+    )
+
+    out: Dict = {
+        "k_clusters": k,
+        "n_units": n,
+        "valid": True,
+        "alternative": alternative,
+        "per_cluster": per_cluster,
+        "cluster_weighted_mean": t_obs,
+        "unit_weighted_mean": float(v.mean()),
+        "weighting": (
+            "primary statistic weights each cluster equally (mean of cluster means); "
+            "unit_weighted_mean pools position pairs instead and is reported as a sensitivity"
+        ),
+        "p_cluster_signflip": p_cluster,
+        "p_cluster_kind": (
+            f"cluster-level sign flipping, {'exact over all' if exact else 'sampled from'} {n_used} assignments"
+        ),
+        "exact": exact,
+        "n_assignments": n_used,
+        "min_attainable_p": min_attainable_p(k, alternative),
+        "n_positive": n_pos,
+        "n_nonzero": int(len(nonzero)),
+        "n_zero_excluded_from_signs": n_zero,
+        "p_naive_sign": p_naive_sign,
+        "p_naive_wilcoxon": p_naive_wilcoxon,
+        "p_naive_kind": "unit-level, treats every position pair as independent — reported to measure the overstatement, not to be used",
+        "median": float(np.median(v)),
+        "cluster_boot_ci95_fraction_positive": _ci(boot_prop),
+        "cluster_boot_ci95_median": _ci(boot_median),
+        "design_effect": design_effect,
+        "effective_n_units": float(n / design_effect)
+        if design_effect and math.isfinite(design_effect) and design_effect > 0
+        else float("nan"),
+        "design_effect_kind": "cluster-bootstrap variance of the unit-weighted mean / the variance an independence assumption gives",
+        "n_boot": n_boot,
+    }
+    if out["min_attainable_p"] > 0.05:
+        out["no_significance_attainable"] = (
+            f"k={k} clusters: the smallest attainable p-value is {out['min_attainable_p']:.3g}, "
+            "above 0.05, so this design cannot produce a significant result however strong the "
+            "effect. Read the estimate and its cluster-bootstrap interval; the p-value is "
+            "uninformative by construction. (Row B's three domains sat here, at a floor of 0.25.)"
+        )
+    if p_cluster <= out["min_attainable_p"] + 1e-15:
+        out["at_resolution_floor"] = (
+            f"p = {p_cluster:.3g} is the smallest value {k} clusters can produce; the true "
+            "p-value may be smaller but this design cannot resolve it"
+        )
+    if any(c["single_unit_cluster"] for c in per_cluster):
+        out["single_unit_clusters"] = [c["cluster"] for c in per_cluster if c["single_unit_cluster"]]
+    return out
