@@ -572,3 +572,345 @@ def icc_reliability(
         )
     out["stable"] = bool(math.isfinite(lo_f) and lo_f > 0)
     return out
+
+
+# ---------------------------------------------------------------------------
+# Random-effects meta-analysis across domains (Row C Study 2's primary estimand)
+# ---------------------------------------------------------------------------
+def z_se_from_ci(rho_lo: float, rho_hi: float, alpha: float = 0.05) -> float:
+    """Fisher-z standard error implied by a correlation's confidence interval.
+
+    This is the PRIMARY way `meta_analyze` should be fed. A domain's interval comes from
+    `block_bootstrap_ci`, which resamples residue-pair groups and so carries the dependence
+    between doubles that share a constituent single; the textbook formula (`z_se_from_n`) does
+    not. See that function for why the difference matters in the wrong direction.
+
+    Assumes the interval is symmetric on the z scale, which is what the transformation is for.
+    """
+    for name, v in (("rho_lo", rho_lo), ("rho_hi", rho_hi)):
+        if not math.isfinite(v) or abs(v) >= 1.0:
+            raise ValueError(f"{name}={v} is not a correlation strictly inside (-1, 1)")
+    if rho_hi < rho_lo:
+        raise ValueError(f"interval is inverted: [{rho_lo}, {rho_hi}]")
+    crit = float(stats.norm.ppf(1 - alpha / 2))
+    return float((math.atanh(rho_hi) - math.atanh(rho_lo)) / (2 * crit))
+
+
+def z_se_from_n(n: int) -> float:
+    """Textbook Fisher-z standard error for a SPEARMAN correlation, `1.06 / sqrt(n - 3)`.
+
+    **Declared sensitivity only — never the primary input.** It assumes n independent
+    observations. Doubles are not independent: they share constituent singles and residue
+    pairs, which is why `block_bootstrap_ci` exists.
+
+    What understating a domain's standard error actually does — measured, because the obvious
+    guess is wrong. The total scatter among the domains' estimates is fixed by the data, and a
+    random-effects model splits it into real between-domain differences and within-domain
+    imprecision: `tau^2 ~ observed scatter - within-domain variance`. Understate the second and
+    the leftover is pushed into the first. On an 11-domain panel with the formula's se = 0.062
+    against a plausible bootstrap se = 0.154:
+
+        tau^2   0.0176  vs  0.0000        I^2  82%  vs  0%
+        mean's CI   identical to 3 dp     prediction interval   0.589 wide  vs  0.200
+
+    So it does NOT narrow the pooled interval (tau^2 absorbs the change, leaving `se_mu` almost
+    untouched) and it does not narrow the prediction interval either — it WIDENS it. The damage
+    is misattribution: decoding/sampling noise is booked as genuine protein-to-protein
+    heterogeneity, which corrupts tau^2, I^2 and the secondary question of whether backbone
+    provenance changes the association. The prediction interval then moves in whichever
+    direction that misattribution happens to push it; in the example above the formula makes
+    the generalization claim *harder*, not easier.
+
+    Use `z_se_from_ci` on a block-bootstrap interval. The point is the correct split, not a
+    conservative one.
+    """
+    if n <= 3:
+        raise ValueError(f"n={n} too small for the Fisher-z approximation (needs n > 3)")
+    return float(1.06 / math.sqrt(n - 3))
+
+
+def _reml_tau2(z: np.ndarray, v: np.ndarray, max_iter: int = 200, tol: float = 1e-12):
+    """Restricted-maximum-likelihood between-study variance (Viechtbauer 2005, eq. 12).
+
+        tau2 <- sum w^2[(z - mu)^2 - v] / sum w^2  +  1 / sum w,   w = 1/(v + tau2)
+
+    Iterated to a fixed point from the DerSimonian-Laird start, clamped at zero. REML is used
+    rather than DL because DL underestimates tau^2 and gives anti-conservative intervals when
+    the number of studies is small, and k = 11 is small.
+    """
+    tau2 = max(_dl_tau2(z, v), 0.0)
+    converged = False
+    for _ in range(max_iter):
+        w = 1.0 / (v + tau2)
+        sw = w.sum()
+        mu = float((w * z).sum() / sw)
+        num = float((w**2 * ((z - mu) ** 2 - v)).sum())
+        new = num / float((w**2).sum()) + 1.0 / sw
+        new = max(new, 0.0)
+        if abs(new - tau2) < tol:
+            tau2 = new
+            converged = True
+            break
+        tau2 = new
+    return float(tau2), converged
+
+
+def _dl_tau2(z: np.ndarray, v: np.ndarray) -> float:
+    """DerSimonian-Laird moment estimator of the between-study variance."""
+    w = 1.0 / v
+    sw = w.sum()
+    mu_fixed = float((w * z).sum() / sw)
+    q = float((w * (z - mu_fixed) ** 2).sum())
+    c = float(sw - (w**2).sum() / sw)
+    if c <= 0:
+        return 0.0
+    return max(0.0, (q - (len(z) - 1)) / c)
+
+
+def _q_generalised(tau2: float, z: np.ndarray, v: np.ndarray) -> float:
+    """Generalised Q at a given tau^2 — the statistic the Q-profile interval inverts."""
+    w = 1.0 / (v + tau2)
+    mu = float((w * z).sum() / w.sum())
+    return float((w * (z - mu) ** 2).sum())
+
+
+def _q_profile_ci(z: np.ndarray, v: np.ndarray, alpha: float = 0.05):
+    """Q-profile (Viechtbauer 2007) confidence interval for tau^2.
+
+    `_q_generalised` decreases in tau^2, so each bound is a one-dimensional root find against
+    a chi-square quantile on k-1 df. A bound sits at zero when the statistic at tau^2 = 0 is
+    already below its target.
+    """
+    from scipy import optimize
+
+    k = len(z)
+    df = k - 1
+    q0 = _q_generalised(0.0, z, v)
+    targets = {
+        "lo": float(stats.chi2.ppf(1 - alpha / 2, df)),
+        "hi": float(stats.chi2.ppf(alpha / 2, df)),
+    }
+    out = {}
+    for name, target in targets.items():
+        if q0 <= target:
+            out[name] = 0.0
+            continue
+        hi = max(float(v.mean()), 1e-8)
+        for _ in range(200):  # expand until the root is bracketed
+            if _q_generalised(hi, z, v) <= target:
+                break
+            hi *= 2.0
+        else:
+            out[name] = float("nan")
+            continue
+        try:
+            out[name] = float(optimize.brentq(lambda t, _target=target: _q_generalised(t, z, v) - _target, 0.0, hi))
+        except Exception:  # noqa: BLE001 - a failed root find is reported, not guessed at
+            out[name] = float("nan")
+    return [out["lo"], out["hi"]]
+
+
+def meta_analyze(
+    effects: Sequence[float],
+    ses: Sequence[float] = None,
+    *,
+    labels: Sequence = None,
+    method: str = "reml",
+    alpha: float = 0.05,
+    transform: str = "fisher_z",
+) -> Dict:
+    """Random-effects meta-analysis across domains, returning a PREDICTION INTERVAL.
+
+    Row C Study 2's primary estimand. The distinction this function exists to draw:
+
+    * the **confidence interval** covers the mean of the domains' true effects — "does the
+      association hold on average over the domains measured";
+    * the **prediction interval** covers a NEW domain's true effect — "what should be expected
+      on the next protein". It is wider, because it carries the genuine spread BETWEEN domains
+      as well as uncertainty in the mean.
+
+    Row B reported a pooled interval over three domains and that is a statement about those
+    three; with k = 3 the between-domain variance is not estimable at all, so no prediction
+    interval was available even in principle. This function refuses k < 3 for that reason.
+
+    Arguments
+    ---------
+    effects : per-domain correlations when `transform="fisher_z"` (the default), else effects
+        already on the analysis scale.
+    ses : per-domain standard errors **on the analysis scale** (so Fisher-z, not correlation,
+        under the default transform). Required. Build them with `z_se_from_ci` from each
+        domain's residue-pair block-bootstrap interval; `z_se_from_n` exists only as a declared
+        sensitivity and says in its own docstring why it must not be the primary input.
+    method : `"reml"` (primary) or `"dl"` for the between-domain variance.
+
+    What is returned, and the choices behind it
+    -------------------------------------------
+    * `tau2` — between-domain variance of true effects, with a Q-profile interval. Zero means
+      one shared true value; large means no single number describes the next protein well.
+    * `ci95` — the pooled mean's interval by the **Hartung-Knapp-Sidik-Jonkman** t-based
+      method, which accounts for tau^2 having been estimated from the same small set of
+      studies. `ci95_normal` (same tau^2, normal quantile) and `ci95_dl` (DerSimonian-Laird
+      tau^2) are reported beside it as sensitivities, not as alternatives to choose after the
+      fact. Plain Hartung-Knapp is used without the ad hoc truncation variant; with homogeneous
+      effects it can come out NARROWER than the normal interval, which is why all three are
+      reported rather than one asserted to dominate.
+    * `pi95` / `pi95_rho` — Higgins-Thompson-Spiegelhalter prediction interval,
+      `mu +- t(k-2) * sqrt(tau2 + se_mu^2)`. The multiplier is a Student t quantile on k-2
+      degrees of freedom, NOT a normal quantile: at k = 11 that is 2.26 against 1.96, ~15%
+      wider, and substituting the normal quantile here is the quiet way to manufacture a
+      positive lower bound on the interval that decides the study's headline.
+      The prediction interval is always at least as wide as `ci95_normal` (its variance adds
+      tau^2 and its multiplier is larger), but it is NOT always wider than `ci95` — over a
+      randomised sweep of 3000 configurations it came out narrower than the Hartung-Knapp
+      interval in 4, all at small k with moderate heterogeneity. Only the guaranteed relation
+      is asserted in the tests.
+    * `i2` — share of observed variation attributable to real between-domain differences,
+      `max(0, (Q - (k-1)) / Q)`. Conventional, and itself imprecise at this k.
+    * `generalizable` — the pre-registered rule, applied by code rather than by eye: the mean's
+      interval excludes zero AND the prediction interval's lower bound is above zero. Reported
+      as a field; nothing in this function branches on it.
+
+    Back-transformation is monotone, so `tanh` of an interval's bounds is that interval on the
+    correlation scale. `rho_mean = tanh(mu)` is the MEDIAN of the pooled correlation, not its
+    mean, and must not be described as an average.
+    """
+    if transform not in ("fisher_z", "none"):
+        raise ValueError(f"unknown transform {transform!r}")
+    if method not in ("reml", "dl"):
+        raise ValueError(f"unknown method {method!r}")
+    if ses is None:
+        raise ValueError(
+            "ses is required: pass per-domain Fisher-z standard errors, built with "
+            "z_se_from_ci(rho_lo, rho_hi) from each domain's block-bootstrap interval "
+            "(z_se_from_n is a declared sensitivity only -- see its docstring)"
+        )
+
+    eff = np.asarray(effects, dtype=float)
+    se = np.asarray(ses, dtype=float)
+    if eff.ndim != 1 or se.ndim != 1:
+        raise ValueError("effects and ses must be 1-D")
+    if eff.shape != se.shape:
+        raise ValueError(f"effects and ses differ in length: {eff.shape[0]} vs {se.shape[0]}")
+    if labels is not None and len(labels) != eff.shape[0]:
+        raise ValueError(f"labels has length {len(labels)}, expected {eff.shape[0]}")
+    if not np.isfinite(eff).all():
+        raise ValueError("effects contains non-finite values")
+    if not np.isfinite(se).all() or (se <= 0).any():
+        raise ValueError("ses must all be finite and strictly positive")
+
+    k = int(eff.shape[0])
+    names = list(labels) if labels is not None else list(range(k))
+
+    if transform == "fisher_z":
+        if (np.abs(eff) >= 1.0).any():
+            bad = [float(v) for v in eff[np.abs(eff) >= 1.0]]
+            raise ValueError(f"correlations must be strictly inside (-1, 1); got {bad} (Fisher z is infinite there)")
+        z = np.arctanh(eff)
+    else:
+        z = eff.copy()
+
+    if k < 3:
+        return {
+            "k": k,
+            "valid": False,
+            "reason": (
+                f"k={k} domains: the between-domain variance tau^2 is not estimable, so no "
+                "prediction interval exists even in principle. This is exactly Row B's "
+                "limitation with three domains."
+            ),
+        }
+
+    v = se**2
+    w_fixed = 1.0 / v
+    mu_fixed = float((w_fixed * z).sum() / w_fixed.sum())
+    q = float((w_fixed * (z - mu_fixed) ** 2).sum())
+    df = k - 1
+    tau2_dl = _dl_tau2(z, v)
+    tau2_reml, reml_converged = _reml_tau2(z, v)
+    tau2 = tau2_reml if method == "reml" else tau2_dl
+
+    w = 1.0 / (v + tau2)
+    sw = float(w.sum())
+    mu = float((w * z).sum() / sw)
+    se_mu = float(math.sqrt(1.0 / sw))
+
+    z_crit = float(stats.norm.ppf(1 - alpha / 2))
+    # Hartung-Knapp-Sidik-Jonkman: a variance-inflation factor estimated from the same studies,
+    # with a t quantile on k-1 df.
+    se_hk = float(math.sqrt(float((w * (z - mu) ** 2).sum()) / (df * sw)))
+    t_hk = float(stats.t.ppf(1 - alpha / 2, df))
+    ci_hk = [mu - t_hk * se_hk, mu + t_hk * se_hk]
+    ci_normal = [mu - z_crit * se_mu, mu + z_crit * se_mu]
+
+    w_dl = 1.0 / (v + tau2_dl)
+    mu_dl = float((w_dl * z).sum() / w_dl.sum())
+    se_mu_dl = float(math.sqrt(1.0 / float(w_dl.sum())))
+    ci_dl = [mu_dl - z_crit * se_mu_dl, mu_dl + z_crit * se_mu_dl]
+
+    # Prediction interval: t on k-2 df, variance = between-domain spread + uncertainty in mu.
+    t_pi = float(stats.t.ppf(1 - alpha / 2, k - 2))
+    pi_half = t_pi * math.sqrt(tau2 + se_mu**2)
+    pi = [mu - pi_half, mu + pi_half]
+
+    out: Dict = {
+        "k": k,
+        "valid": True,
+        "method": method,
+        "transform": transform,
+        "alpha": alpha,
+        "per_domain": [
+            {
+                "label": names[i],
+                "effect": float(eff[i]),
+                "z": float(z[i]),
+                "se_z": float(se[i]),
+                "weight": float(w[i] / sw),
+            }
+            for i in range(k)
+        ],
+        "z_mean": mu,
+        "se_z_mean": se_mu,
+        "ci95": [float(c) for c in ci_hk],
+        "ci95_kind": "Hartung-Knapp-Sidik-Jonkman, t on k-1 df (primary)",
+        "ci95_normal": [float(c) for c in ci_normal],
+        "ci95_dl": [float(c) for c in ci_dl],
+        "tau2": float(tau2),
+        "tau2_ci95": _q_profile_ci(z, v, alpha),
+        "tau2_dl": float(tau2_dl),
+        "tau2_reml": float(tau2_reml),
+        "reml_converged": bool(reml_converged),
+        "tau": float(math.sqrt(tau2)),
+        "q": q,
+        "q_df": df,
+        "q_pvalue": float(stats.chi2.sf(q, df)),
+        "i2": float(max(0.0, (q - df) / q)) if q > 0 else 0.0,
+        "pi95": [float(p) for p in pi],
+        "pi95_kind": "Higgins-Thompson-Spiegelhalter, t on k-2 df",
+        "t_multiplier_pi": t_pi,
+    }
+    if transform == "fisher_z":
+        out["rho_mean"] = float(math.tanh(mu))
+        out["rho_mean_kind"] = "tanh of the pooled z: the MEDIAN pooled correlation, not a mean"
+        out["ci95_rho"] = [float(math.tanh(c)) for c in ci_hk]
+        out["pi95_rho"] = [float(math.tanh(p)) for p in pi]
+
+    ci_excludes_zero = bool(out["ci95"][0] > 0 or out["ci95"][1] < 0)
+    pi_lower_positive = bool(out["pi95"][0] > 0)
+    out["ci95_excludes_zero"] = ci_excludes_zero
+    out["pi95_lower_positive"] = pi_lower_positive
+    out["generalizable"] = bool(ci_excludes_zero and pi_lower_positive)
+    out["decision_rule"] = (
+        "pre-registered: generalizable iff the pooled mean's 95% interval excludes zero AND "
+        "the 95% prediction interval's lower bound is above zero. A positive mean with a "
+        "prediction interval spanning zero means 'holds on average over these domains, cannot "
+        "be relied on for the next one'."
+    )
+    if k < 5:
+        out["small_k_caveat"] = (
+            f"k={k}: tau^2 is estimable but badly determined, and the prediction interval "
+            f"carries a t multiplier on {k - 2} df ({t_pi:.2f}). The interval is honest and "
+            "nearly uninformative; report it as such rather than as a generalization claim."
+        )
+    if not reml_converged and method == "reml":
+        out["reason"] = f"REML did not reach its fixed point; tau^2={tau2:.6g} is the last iterate"
+    return out

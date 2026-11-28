@@ -16,6 +16,7 @@ without the 90 MB ProteinGym parquet:
 """
 
 import json
+import math
 import os
 
 import numpy as np
@@ -567,3 +568,266 @@ def test_default_internal_output_path_is_parameter_stamped():
 
     path = stamped_path("/tmp", "score_only_epistasis", "jsonl", n=300, k=32)
     assert path.endswith("score_only_epistasis_n300_k32.jsonl")
+
+
+# ---------------------------------------------------------------------------
+# meta_analyze — Row C Study 2's primary estimand
+# ---------------------------------------------------------------------------
+def test_dl_closed_form_hand_computed_three_study_example():
+    """Hand arithmetic, so the estimator is checked against algebra and not against itself.
+
+    z = [0, 0.3, 0.6], every se = 0.1 so every fixed weight is 100:
+        sum w = 300, mu_fixed = 0.3
+        Q = 100*(0.09 + 0 + 0.09) = 18
+        c = 300 - 30000/300 = 200
+        tau2_DL = (18 - 2)/200 = 0.08
+        w* = 1/(0.01+0.08) = 11.111..., se(mu) = sqrt(1/33.333...) = sqrt(0.03)
+        I2 = (18 - 2)/18 = 8/9
+    """
+    r = es.meta_analyze([0.0, 0.3, 0.6], [0.1, 0.1, 0.1], transform="none", method="dl")
+    assert r["q"] == pytest.approx(18.0)
+    assert r["q_df"] == 2
+    assert r["tau2"] == pytest.approx(0.08)
+    assert r["i2"] == pytest.approx(8 / 9)
+    assert r["z_mean"] == pytest.approx(0.3)
+    assert r["se_z_mean"] == pytest.approx(math.sqrt(0.03))
+
+
+def test_homogeneous_equal_se_case_reduces_to_the_plain_mean():
+    """Q == k-1 exactly here, so tau2_DL is zero and the random-effects mean is the simple
+    mean -- the degenerate case the estimator must not embellish."""
+    r = es.meta_analyze([0.1, 0.2, 0.3], [0.1, 0.1, 0.1], transform="none", method="dl")
+    assert r["q"] == pytest.approx(2.0)
+    assert r["tau2"] == 0.0
+    assert r["z_mean"] == pytest.approx(0.2)
+    assert r["i2"] == 0.0
+
+
+def test_tau2_zero_still_gets_a_t_based_prediction_interval():
+    r = es.meta_analyze([0.1, 0.2, 0.3], [0.1, 0.1, 0.1], transform="none", method="dl")
+    assert r["tau2"] == 0.0
+    half = (r["pi95"][1] - r["pi95"][0]) / 2
+    assert half == pytest.approx(r["t_multiplier_pi"] * r["se_z_mean"])
+    assert half > 0
+
+
+def test_recovers_a_known_mean_and_between_study_variance_at_large_k():
+    rng = np.random.default_rng(20261128)
+    k, mu_true, tau2_true, se = 400, 0.40, 0.04, 0.05
+    truth = rng.normal(mu_true, math.sqrt(tau2_true), k)
+    observed = truth + rng.normal(0.0, se, k)
+    r = es.meta_analyze(observed, [se] * k, transform="none")
+    assert r["z_mean"] == pytest.approx(mu_true, abs=0.02)
+    assert r["tau2"] == pytest.approx(tau2_true, rel=0.15)
+
+
+def test_prediction_interval_is_always_at_least_the_normal_confidence_interval():
+    """Guaranteed: the PI adds tau2 to the variance and uses a larger multiplier. (It is NOT
+    always wider than the Hartung-Knapp interval -- see the docstring -- so that is not
+    asserted here.)"""
+    rng = np.random.default_rng(7)
+    for _ in range(200):
+        k = int(rng.integers(3, 25))
+        z = rng.normal(0.3, rng.uniform(0.0, 0.5), k)
+        se = rng.uniform(0.02, 0.3, k)
+        r = es.meta_analyze(z, se, transform="none")
+        pi_w = r["pi95"][1] - r["pi95"][0]
+        n_w = r["ci95_normal"][1] - r["ci95_normal"][0]
+        assert pi_w >= n_w - 1e-12
+        assert r["pi95"][0] <= r["ci95_normal"][0] + 1e-12
+        assert r["pi95"][1] >= r["ci95_normal"][1] - 1e-12
+
+
+def test_prediction_interval_multiplier_is_t_on_k_minus_2_df():
+    """At k = 11 this is 2.26, not the normal 1.96. Substituting the normal quantile would
+    narrow the interval that decides the study's headline by ~15%."""
+    from scipy import stats as sps
+
+    r = es.meta_analyze([0.2] * 11, [0.1] * 11, transform="none")
+    assert r["t_multiplier_pi"] == pytest.approx(float(sps.t.ppf(0.975, 9)))
+    assert r["t_multiplier_pi"] == pytest.approx(2.2622, abs=1e-3)
+    assert r["t_multiplier_pi"] > float(sps.norm.ppf(0.975))
+
+
+def test_shifting_every_effect_moves_the_mean_and_nothing_else():
+    z = [0.1, 0.35, -0.05, 0.4, 0.2, 0.28, 0.02]
+    se = [0.08, 0.12, 0.09, 0.15, 0.07, 0.11, 0.1]
+    a = es.meta_analyze(z, se, transform="none")
+    b = es.meta_analyze([v + 1.5 for v in z], se, transform="none")
+    assert b["z_mean"] == pytest.approx(a["z_mean"] + 1.5)
+    assert b["tau2"] == pytest.approx(a["tau2"])
+    assert b["i2"] == pytest.approx(a["i2"])
+    assert b["q"] == pytest.approx(a["q"])
+    assert (b["pi95"][1] - b["pi95"][0]) == pytest.approx(a["pi95"][1] - a["pi95"][0])
+
+
+def test_i2_is_bounded_and_zero_when_q_is_below_its_df():
+    r = es.meta_analyze([0.2, 0.2001, 0.1999], [0.1, 0.1, 0.1], transform="none")
+    assert r["i2"] == 0.0
+    rng = np.random.default_rng(3)
+    for _ in range(50):
+        k = int(rng.integers(3, 20))
+        r = es.meta_analyze(rng.normal(0, 0.3, k), rng.uniform(0.05, 0.3, k), transform="none")
+        assert 0.0 <= r["i2"] <= 1.0
+
+
+def test_tau2_confidence_interval_brackets_the_point_estimate():
+    r = es.meta_analyze([0.0, 0.3, 0.6, 0.1, 0.45, 0.2], [0.1] * 6, transform="none", method="dl")
+    lo, hi = r["tau2_ci95"]
+    assert 0.0 <= lo <= r["tau2"] <= hi
+
+
+def test_fisher_z_round_trip_and_bounds():
+    rho = [0.21, 0.35, 0.05, 0.4, 0.12, 0.28, -0.05, 0.33, 0.19, 0.08, 0.25]
+    r = es.meta_analyze(rho, [0.09] * 11)
+    assert r["rho_mean"] == pytest.approx(math.tanh(r["z_mean"]))
+    for lo, hi in (r["ci95_rho"], r["pi95_rho"]):
+        assert -1.0 < lo < hi < 1.0
+    # Monotone back-transform: bounds map in order, and each domain's z is arctanh of its rho.
+    for d, raw in zip(r["per_domain"], rho, strict=True):
+        assert d["z"] == pytest.approx(math.atanh(raw))
+
+
+def test_weights_are_reported_and_sum_to_one():
+    r = es.meta_analyze([0.1, 0.2, 0.3, 0.4], [0.05, 0.2, 0.1, 0.3], transform="none")
+    assert sum(d["weight"] for d in r["per_domain"]) == pytest.approx(1.0)
+    # A more precise domain carries more weight.
+    assert r["per_domain"][0]["weight"] > r["per_domain"][3]["weight"]
+
+
+def test_labels_are_carried_through():
+    r = es.meta_analyze([0.1, 0.2, 0.3], [0.1] * 3, labels=["4G3O", "3DKM", "3L1X"], transform="none")
+    assert [d["label"] for d in r["per_domain"]] == ["4G3O", "3DKM", "3L1X"]
+
+
+def test_decision_rule_requires_both_conditions():
+    """The pre-registered rule, applied by code. A positive mean whose prediction interval
+    spans zero is 'holds on average, cannot be relied on for the next domain'."""
+    tight = es.meta_analyze([0.30, 0.31, 0.29, 0.30, 0.32, 0.28], [0.02] * 6, transform="none")
+    assert tight["ci95_excludes_zero"] and tight["pi95_lower_positive"]
+    assert tight["generalizable"] is True
+
+    spread = es.meta_analyze([0.60, -0.10, 0.45, 0.05, 0.70, -0.20], [0.05] * 6, transform="none")
+    assert spread["pi95"][0] < 0
+    assert spread["generalizable"] is False
+
+
+def test_three_domains_is_allowed_but_loudly_caveated():
+    r = es.meta_analyze([0.1, 0.3, 0.5], [0.1] * 3, transform="none")
+    assert r["valid"] is True
+    assert "small_k_caveat" in r
+    assert r["t_multiplier_pi"] > 12  # t on 1 df
+
+
+def test_fewer_than_three_domains_is_refused_as_row_b_was():
+    for z in ([0.2, 0.3], [0.2]):
+        r = es.meta_analyze(z, [0.1] * len(z), transform="none")
+        assert r["valid"] is False
+        assert "not estimable" in r["reason"]
+        assert "pi95" not in r
+
+
+def test_correlation_of_exactly_one_is_refused_not_nudged():
+    with pytest.raises(ValueError, match="strictly inside"):
+        es.meta_analyze([0.2, 0.5, 1.0], [0.1] * 3)
+    with pytest.raises(ValueError, match="strictly inside"):
+        es.meta_analyze([-1.0, 0.5, 0.2], [0.1] * 3)
+
+
+def test_missing_ses_names_the_right_helper():
+    with pytest.raises(ValueError, match="z_se_from_ci"):
+        es.meta_analyze([0.2, 0.3, 0.4])
+
+
+@pytest.mark.parametrize("se", [[0.1, 0.0, 0.1], [0.1, -0.2, 0.1], [0.1, float("nan"), 0.1]])
+def test_non_positive_or_non_finite_ses_refused(se):
+    with pytest.raises(ValueError, match="finite and strictly positive"):
+        es.meta_analyze([0.2, 0.3, 0.4], se, transform="none")
+
+
+def test_non_finite_effect_refused():
+    with pytest.raises(ValueError, match="non-finite"):
+        es.meta_analyze([0.2, float("inf"), 0.4], [0.1] * 3, transform="none")
+
+
+def test_length_and_label_mismatches_refused():
+    with pytest.raises(ValueError, match="differ in length"):
+        es.meta_analyze([0.2, 0.3, 0.4], [0.1, 0.1], transform="none")
+    with pytest.raises(ValueError, match="labels has length"):
+        es.meta_analyze([0.2, 0.3, 0.4], [0.1] * 3, labels=["a", "b"], transform="none")
+
+
+@pytest.mark.parametrize(
+    "kwargs,match",
+    [({"method": "paule-mandel"}, "unknown method"), ({"transform": "logit"}, "unknown transform")],
+)
+def test_unknown_method_or_transform_refused(kwargs, match):
+    with pytest.raises(ValueError, match=match):
+        es.meta_analyze([0.2, 0.3, 0.4], [0.1] * 3, **kwargs)
+
+
+def test_reml_and_dl_both_reported_whichever_is_primary():
+    z, se = [0.0, 0.3, 0.6, 0.15, 0.4], [0.1] * 5
+    reml = es.meta_analyze(z, se, transform="none", method="reml")
+    dl = es.meta_analyze(z, se, transform="none", method="dl")
+    assert reml["tau2"] == pytest.approx(reml["tau2_reml"])
+    assert dl["tau2"] == pytest.approx(dl["tau2_dl"])
+    # Both sensitivities are present under either primary, so neither can be chosen after the fact.
+    for r in (reml, dl):
+        assert r["tau2_reml"] >= 0 and r["tau2_dl"] >= 0
+        assert r["ci95_dl"] and r["ci95_normal"] and r["ci95"]
+    assert reml["reml_converged"] is True
+
+
+def test_z_se_from_ci_round_trips_a_known_standard_error():
+    z_true, se_true = 0.4, 0.085
+    crit = 1.959963984540054
+    lo, hi = math.tanh(z_true - crit * se_true), math.tanh(z_true + crit * se_true)
+    assert es.z_se_from_ci(lo, hi) == pytest.approx(se_true, rel=1e-9)
+
+
+def test_z_se_from_ci_rejects_impossible_intervals():
+    with pytest.raises(ValueError, match="inverted"):
+        es.z_se_from_ci(0.4, 0.1)
+    with pytest.raises(ValueError, match="strictly inside"):
+        es.z_se_from_ci(-1.0, 0.5)
+
+
+def test_z_se_from_n_is_the_declared_sensitivity_and_refuses_tiny_n():
+    assert es.z_se_from_n(300) == pytest.approx(1.06 / math.sqrt(297))
+    with pytest.raises(ValueError, match="too small"):
+        es.z_se_from_n(3)
+
+
+def test_understated_ses_misattribute_noise_as_between_domain_heterogeneity():
+    """Why the standard-error source is load-bearing — and it does NOT work the obvious way.
+
+    The scatter among the domains' estimates is fixed by the data; the model splits it into
+    real between-domain differences and within-domain imprecision. Understate the second and
+    the leftover is pushed into the first: tau^2 and I^2 go UP, the pooled mean's interval is
+    essentially unchanged because tau^2 absorbs the difference, and the prediction interval
+    gets WIDER rather than narrower. The error is misattribution, not a uniform direction of
+    conservatism -- so a guess about which way it biases the headline is not reliable, and this
+    test pins the quantities that actually move.
+    """
+    rho = [0.21, 0.35, 0.05, 0.40, 0.12, 0.28, -0.05, 0.33, 0.19, 0.08, 0.25]
+    se_formula = [es.z_se_from_n(300)] * 11
+    se_boot = [2.5 * s for s in se_formula]  # a block bootstrap on dependent doubles lands wider
+    understated = es.meta_analyze(rho, se_formula)
+    honest = es.meta_analyze(rho, se_boot)
+
+    # Noise booked as real heterogeneity.
+    assert understated["tau2"] > honest["tau2"]
+    assert understated["i2"] > honest["i2"] + 0.5
+
+    # The pooled mean's interval barely notices, because tau^2 took up the slack.
+    for a, b in zip(understated["ci95_rho"], honest["ci95_rho"], strict=True):
+        assert a == pytest.approx(b, abs=5e-3)
+
+    # And the prediction interval widens -- the opposite of the intuitive guess.
+    w_understated = understated["pi95_rho"][1] - understated["pi95_rho"][0]
+    w_honest = honest["pi95_rho"][1] - honest["pi95_rho"][0]
+    assert w_understated > w_honest
+    # Here that flips the pre-registered verdict, in the direction that REFUSES the claim.
+    assert understated["generalizable"] is False
+    assert honest["generalizable"] is True
