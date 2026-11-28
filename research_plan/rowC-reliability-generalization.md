@@ -25,6 +25,17 @@ as primary (it carries MSW at n(d−1) df, so it does propagate draw-axis error,
 normality) plus a leave-one-draw-out jackknife (distribution-free, no such bias). The bias and
 its replacement are both locked in as tests in `tests/test_epistasis_stats.py`.
 
+**A2 — 2026-11-28, before any Study 2 scoring: the X-ray stratum is 11 domains, not 12.**
+Study 2's body below lists 12 X-ray domains and names `1R69 2.00` among them. The joint
+data-and-structure screen (step 2.0, `benchmarks/screen_study2_domains.py`) finds **11**.
+`RPC1_BP434_Tsuboyama_2023_1R69` has 335 raw doubles but only **279 usable** — 56 lose a
+constituent single, so the epistasis contrast cannot be evaluated for them — which is below the
+pre-registered 300 bar. The 12 came from screening *structure* against a pool filtered on raw
+doubles; usable doubles were never joined to it for that count. The bar is unchanged and 1R69
+is out. The NMR stratum is **32** and 2O2W's exclusion both land exactly as written. The 45
+re-derived candidate PDB codes agree with the inherited `screen_backbones.TSUBOYAMA` list
+exactly, so the pool itself was sound. See `Process/rowC-study2-step0-domain-eligibility.md`.
+
 ---
 
 ## The flaw both studies exist to fix: the two-draw design
