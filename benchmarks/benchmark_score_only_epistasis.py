@@ -42,13 +42,14 @@ import datetime
 import hashlib
 import io
 import json
+import math
 import os
 import statistics
 import subprocess
 import sys
 import time
 import zlib
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -676,6 +677,50 @@ def analyze_domain(rows: List[Dict], rel: Dict, replicate: Optional[Dict] = None
     return out
 
 
+def _build_rows(sample, assay, f_wt, f_single, f_double, ca, dms_wt: float) -> List[Dict]:
+    """Per-double analysis rows from one batch of model scores.
+
+    Shared by the legacy two-draw stability arm and the Study 2 D-draw path so both compute
+    `eps_model`, `eps_exp` and the derived effects by exactly the same arithmetic. It is pure
+    bookkeeping: no seeds, no batch semantics, nothing that could make one caller's numbers
+    differ from the other's. Whether the two paths actually agree on real scores is checked
+    numerically by `verify_legacy_comparability`, not assumed from this sharing.
+    """
+    rows = []
+    for d in sample:
+        m1, m2 = d["components"]
+        d1, d2, additive, eps_model = es.model_effects(f_double[d["mutant"]], f_single[m1], f_single[m2], f_wt)
+        dms1, dms2 = assay.singles[m1][1], assay.singles[m2][1]
+        p1, p2 = _pos(m1), _pos(m2)
+        rows.append(
+            {
+                "mutant": d["mutant"],
+                "components": [m1, m2],
+                "positions": [p1, p2],
+                "residue_pair": list(es.residue_pair(d["mutant"])),
+                # raw model scores (fitness units, higher = better)
+                "f_wt": f_wt,
+                "f_single1": f_single[m1],
+                "f_single2": f_single[m2],
+                "f_double": f_double[d["mutant"]],
+                # model-derived effects
+                "delta1": d1,
+                "delta2": d2,
+                "additive_pred": additive,
+                "model_double_effect": f_double[d["mutant"]] - f_wt,
+                "eps_model": eps_model,
+                # experimental values and derived effects (WT reference = dms_wt)
+                "dms_single1": dms1,
+                "dms_single2": dms2,
+                "dms_double": d["dms_score"],
+                "exp_double_effect": d["dms_score"] - dms_wt,
+                "eps_exp": es.experimental_epistasis(d["dms_score"], dms1, dms2, dms_wt),
+                "ca_distance": float(np.linalg.norm(ca[p1] - ca[p2])),
+            }
+        )
+    return rows
+
+
 def run_stability_domain(
     dms_id: str,
     pdb_code: str,
@@ -748,38 +793,7 @@ def run_stability_domain(
     f_double = {d["mutant"]: fits[1 + len(needed) + i] for i, d in enumerate(sample)}
 
     ca = _ca_coords(pdb)
-    rows = []
-    for d in sample:
-        m1, m2 = d["components"]
-        d1, d2, additive, eps_model = es.model_effects(f_double[d["mutant"]], f_single[m1], f_single[m2], f_wt)
-        dms1, dms2 = assay.singles[m1][1], assay.singles[m2][1]
-        p1, p2 = _pos(m1), _pos(m2)
-        rows.append(
-            {
-                "mutant": d["mutant"],
-                "components": [m1, m2],
-                "positions": [p1, p2],
-                "residue_pair": list(es.residue_pair(d["mutant"])),
-                # raw model scores (fitness units, higher = better)
-                "f_wt": f_wt,
-                "f_single1": f_single[m1],
-                "f_single2": f_single[m2],
-                "f_double": f_double[d["mutant"]],
-                # model-derived effects
-                "delta1": d1,
-                "delta2": d2,
-                "additive_pred": additive,
-                "model_double_effect": f_double[d["mutant"]] - f_wt,
-                "eps_model": eps_model,
-                # experimental values and derived effects (WT reference = args.dms_wt)
-                "dms_single1": dms1,
-                "dms_single2": dms2,
-                "dms_double": d["dms_score"],
-                "exp_double_effect": d["dms_score"] - args.dms_wt,
-                "eps_exp": es.experimental_epistasis(d["dms_score"], dms1, dms2, args.dms_wt),
-                "ca_distance": float(np.linalg.norm(ca[p1] - ca[p2])),
-            }
-        )
+    rows = _build_rows(sample, assay, f_wt, f_single, f_double, ca, args.dms_wt)
 
     # Replicate the same fixed subset, same variant ordering, at two independent decoding
     # seeds -> test-retest reliability of eps_model.
@@ -1176,7 +1190,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument(
         "--arm",
-        choices=("internal", "stability"),
+        choices=("internal", "stability", "study2"),
         default="internal",
         help="internal = sub-question A (non-additivity exists?); stability = sub-question B "
         "(does it track experimental epistasis?)",
@@ -1223,6 +1237,49 @@ def main() -> None:
         default=None,
         help="internal arm output path; default is parameter-stamped score_only_epistasis_n<N>_k<K>.jsonl",
     )
+    ap.add_argument(
+        "--draws",
+        type=int,
+        default=5,
+        help="study2 arm: number of independent decoding draws of the same panel (D)",
+    )
+    ap.add_argument(
+        "--seeds",
+        default=None,
+        help="study2 arm: comma-separated decoding seeds, one per draw (default 37..37+D-1). "
+        "The FIRST seed carries the primary association and is fixed in advance at 37.",
+    )
+    ap.add_argument(
+        "--stratum",
+        choices=("xray", "nmr", "both"),
+        default="xray",
+        help="study2 arm: backbone-provenance stratum. Never pooled; X-ray is the headline.",
+    )
+    ap.add_argument(
+        "--max-domains",
+        type=int,
+        default=None,
+        help="study2 arm: cap on domains run. If it binds, qualifiers are drawn AT RANDOM "
+        "under --selection-seed, never first-come.",
+    )
+    ap.add_argument("--selection-seed", type=int, default=20261128, help="study2 arm: domain-subsampling seed")
+    ap.add_argument(
+        "--eligibility",
+        default=None,
+        help="study2 arm: path to step 2.0's eligibility artifact (default: the committed one)",
+    )
+    ap.add_argument(
+        "--verify-legacy",
+        default=None,
+        help="study2 arm: legacy two-draw artifact to check draw 1 against (default: the "
+        "matching stability-arm filename, if present)",
+    )
+    ap.add_argument(
+        "--legacy-subset",
+        type=int,
+        default=60,
+        help="study2 arm: the legacy estimator's sample size, for the precision comparison",
+    )
     ap.add_argument("--force", action="store_true", help="allow overwriting an existing results artifact")
     ap.add_argument("--rescore", action="store_true", help="stability arm: recompute even if an artifact matches")
     ap.add_argument(
@@ -1241,7 +1298,37 @@ def main() -> None:
         sys.exit("PROTEINMPNN_PATH not set (see .env)")
     # ProteinMPNN rejects seed=0 (it means "unseeded" upstream); the determinism gate depends
     # on both replicate seeds being explicit and nonzero.
-    if args.arm == "stability":
+    if args.arm == "study2":
+        if args.seeds:
+            args.seeds = [int(t) for t in str(args.seeds).replace(" ", "").split(",") if t]
+        else:
+            args.seeds = [STUDY2_PRIMARY_SEED + i for i in range(args.draws)]
+        if len(args.seeds) != args.draws:
+            sys.exit(f"--seeds gives {len(args.seeds)} seeds but --draws is {args.draws}")
+        if args.draws < 3:
+            sys.exit("--draws must be >= 3: two draws cannot support an ICC or fine distinctions (ISSUES I-23(b))")
+        if len(set(args.seeds)) != len(args.seeds):
+            sys.exit(f"--seeds must be distinct, got {args.seeds}")
+        if any(s == 0 for s in args.seeds):
+            sys.exit("decoding seeds must be nonzero (ProteinMPNN treats 0 as unseeded)")
+        if args.seeds[0] != STUDY2_PRIMARY_SEED:
+            print(
+                f"NOTE: primary draw seed is {args.seeds[0]}, not the pre-registered "
+                f"{STUDY2_PRIMARY_SEED}; the primary association is no longer on the same "
+                "footing as the published numbers."
+            )
+        # The two-draw replicate flags belong to the legacy arm and are silently meaningless here.
+        for flag, val in (
+            ("--replicate-full", args.replicate_full),
+            ("--mpnn-seed-b", args.mpnn_seed_b != PROTEINMPNN_SEED + 1),
+            ("--replicate-subset", args.replicate_subset != 60),
+        ):
+            if val:
+                sys.exit(
+                    f"{flag} is a two-draw (stability arm) flag and has no meaning with --arm study2; use --seeds/--draws"
+                )
+        cmd_study2(args)
+    elif args.arm == "stability":
         if args.mpnn_seed == 0 or args.mpnn_seed_b == 0:
             sys.exit("--mpnn-seed / --mpnn-seed-b must be nonzero")
         if args.mpnn_seed == args.mpnn_seed_b:
@@ -1253,3 +1340,579 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+# ---------------------------------------------------------------------------
+# Row C Study 2 — D-draw stability arm
+# ---------------------------------------------------------------------------
+STUDY2_SCHEMA = "rowC-study2-stability/1"
+STUDY2_ELIGIBILITY = os.path.join(_HERE, "study2_domain_eligibility_d300_res2.7_L80.json")
+STUDY2_PRIMARY_SEED = 37  # fixed in advance: draw 1 carries the primary association
+
+
+def load_study2_eligibility(path: Optional[str] = None) -> Dict:
+    """Step 2.0's committed eligibility artifact, which decides which domains exist.
+
+    Selection reads this file rather than a hardcoded candidate list, so the set of domains is
+    fixed by an artifact written before any association was computed.
+    """
+    p = path or STUDY2_ELIGIBILITY
+    if not os.path.isfile(p):
+        raise SystemExit(
+            f"Study 2 eligibility artifact not found: {p}\n"
+            "Run `python -m benchmarks.screen_study2_domains` first (step 2.0)."
+        )
+    with open(p) as fh:
+        elig = json.load(fh)
+    if "records" not in elig:
+        raise SystemExit(f"{p} is not a Study 2 eligibility artifact (no 'records' key)")
+    return elig
+
+
+def select_study2_domains(
+    elig: Dict,
+    stratum: str = "xray",
+    max_domains: Optional[int] = None,
+    selection_seed: int = 20261128,
+) -> Tuple[List[Tuple[str, str]], Dict]:
+    """Eligible domains in one stratum, subsampled AT RANDOM under a recorded seed if capped.
+
+    Row B selected its three domains with a quota that stopped at three, so the eligibility
+    *ordering* chose them -- a selection artifact. Here the full qualifying list is recorded and
+    any cap is applied by a seeded random draw, never first-come. Strata are never pooled: the
+    X-ray result is the headline and solution NMR is reported beside it.
+    """
+    if stratum not in ("xray", "nmr", "both"):
+        raise ValueError(f"unknown stratum {stratum!r} (expected xray, nmr or both)")
+    wanted = ("xray", "nmr") if stratum == "both" else (stratum,)
+    qualifying = [
+        (r["dms_id"], r["pdb_code"], r["stratum"])
+        for r in elig["records"]
+        if r.get("eligible") and r.get("stratum") in wanted
+    ]
+    qualifying.sort(key=lambda t: t[0])
+
+    record: Dict = {
+        "stratum_requested": stratum,
+        "n_qualifying": len(qualifying),
+        "qualifying": [{"dms_id": d, "pdb_code": c, "stratum": s} for d, c, s in qualifying],
+        "max_domains": max_domains,
+        "selection_seed": selection_seed,
+        "eligibility_rule": elig.get("rule"),
+    }
+    if max_domains is None or len(qualifying) <= max_domains:
+        record["selection"] = "all qualifying domains run; the cap did not bind"
+        selected = qualifying
+    else:
+        rng = np.random.default_rng(selection_seed)
+        idx = sorted(rng.choice(len(qualifying), size=max_domains, replace=False).tolist())
+        selected = [qualifying[i] for i in idx]
+        record["selection"] = (
+            f"{max_domains} of {len(qualifying)} qualifying domains drawn at random under "
+            f"seed {selection_seed} (NOT first-come -- that ordering artifact is what this removes)"
+        )
+    record["selected"] = [{"dms_id": d, "pdb_code": c, "stratum": s} for d, c, s in selected]
+    record["n_selected"] = len(selected)
+    return [(d, c) for d, c, _ in selected], record
+
+
+def _seed_tag(seeds: Sequence[int]) -> str:
+    """Compact filename tag for a seed list: `37-41` when consecutive, else `37.39.41`."""
+    seeds = list(seeds)
+    if len(seeds) > 1 and all(b - a == 1 for a, b in zip(seeds, seeds[1:], strict=False)):
+        return f"{seeds[0]}-{seeds[-1]}"
+    return ".".join(str(s) for s in seeds)
+
+
+def study2_out_path(out_dir: str, pdb_code: str, args) -> str:
+    """Parameter-stamped path carrying D and the seed list, so a five-draw run can neither
+    reuse nor overwrite a two-draw one."""
+    return stamped_path(
+        out_dir,
+        f"score_only_epistasis_study2_{pdb_code}",
+        "json",
+        n=args.n_doubles,
+        k=args.decoding_orders,
+        d=args.draws,
+        s=_seed_tag(args.seeds),
+        **_protocol_tag(args.score_protocol),
+    )
+
+
+def verify_legacy_comparability(
+    draw1_eps: Dict[str, float],
+    legacy_path: str,
+    cfg: Dict,
+    tol: float = 1e-9,
+) -> Dict:
+    """Check NUMERICALLY that draw 1 reproduces a committed two-draw artifact's `eps_model`.
+
+    Draw 1 uses the same decoding seed as the legacy main batch, but an equal seed does not by
+    itself guarantee equal scores: under `score_only/v2` the K decoding orders are shared
+    across a batch, so a score depends on the batch's composition. If the legacy run sampled a
+    different number of doubles, used a different sampling seed, protocol, K or checkpoint, its
+    batch differs and the scores legitimately differ too.
+
+    So this does not assume comparability from the seed -- it measures it, on the mutants the
+    two runs share, and reports every configuration field that differs.
+    """
+    out: Dict = {"legacy_path": legacy_path, "checked": False}
+    if not os.path.isfile(legacy_path):
+        out["note"] = "no legacy artifact at this path; comparability not checked"
+        return out
+    with open(legacy_path) as fh:
+        prev = json.load(fh)
+    prev_cfg = prev.get("config", {})
+    compared_fields = (
+        "n_doubles_requested",
+        "decoding_orders",
+        "sampling_seed",
+        "scoring_protocol",
+        "model_name",
+        "proteinmpnn_rev",
+        "wt_reference_assumed",
+    )
+    differing = {
+        f: {"legacy": prev_cfg.get(f), "study2": cfg.get(f)} for f in compared_fields if prev_cfg.get(f) != cfg.get(f)
+    }
+    legacy_eps = {r["mutant"]: float(r["eps_model"]) for r in prev.get("doubles", [])}
+    shared = sorted(set(legacy_eps) & set(draw1_eps))
+    out.update(
+        {
+            "checked": True,
+            "legacy_schema": prev.get("schema"),
+            "legacy_mpnn_seed_a": prev_cfg.get("mpnn_seed_a"),
+            "study2_primary_seed": cfg.get("primary_seed"),
+            "same_primary_seed": prev_cfg.get("mpnn_seed_a") == cfg.get("primary_seed"),
+            "config_fields_differing": differing,
+            "n_legacy_pairs": len(legacy_eps),
+            "n_shared_pairs": len(shared),
+        }
+    )
+    if not shared:
+        out["comparable"] = False
+        out["note"] = "no shared mutants; the two runs analysed different samples"
+        return out
+    diffs = np.array([draw1_eps[m] - legacy_eps[m] for m in shared])
+    out["max_abs_diff"] = float(np.max(np.abs(diffs)))
+    out["median_abs_diff"] = float(np.median(np.abs(diffs)))
+    out["identical_within_tol"] = bool(out["max_abs_diff"] <= tol)
+    out["tol"] = tol
+    out["comparable"] = bool(out["identical_within_tol"] and not differing)
+    if out["comparable"]:
+        out["note"] = (
+            "draw 1 reproduces the legacy main batch exactly, so the primary association is "
+            "on the same scale as the published two-draw numbers -- measured, not assumed."
+        )
+    elif differing:
+        out["note"] = (
+            "configuration differs in "
+            + ", ".join(sorted(differing))
+            + "; the batches are not the same and the scores are not expected to match"
+        )
+    else:
+        out["note"] = (
+            f"same configuration but scores differ by up to {out['max_abs_diff']:.3g} -- "
+            "investigate before treating the primary association as comparable to the "
+            "published numbers"
+        )
+    return out
+
+
+def analyze_study2_domain(
+    rows_by_draw: List[List[Dict]],
+    seeds: Sequence[int],
+    legacy_subset_n: int = 60,
+) -> Dict:
+    """Per-domain analysis over D draws of the SAME panel.
+
+    The primary association is **draw 1 alone** (decoding seed 37, fixed in advance): that is
+    the estimand the pipeline produces, since it scores once at K=8, and it is what keeps the
+    number on the same scale as Row B's published figures. The D-draw matrix is used for the
+    things only it can give -- a per-domain ICC over the full panel, the spread of the
+    association across draws, and an exploratory disattenuation.
+    """
+    draws = len(rows_by_draw)
+    base = rows_by_draw[0]
+    mutants = [r["mutant"] for r in base]
+    groups = [tuple(r["residue_pair"]) for r in base]
+    eps_exp = np.array([r["eps_exp"] for r in base])
+    eps_by_draw = np.column_stack([[r["eps_model"] for r in rows] for rows in rows_by_draw])
+
+    out: Dict = {
+        "n_pairs": len(base),
+        "n_residue_pair_groups": len(set(groups)),
+        "n_draws": draws,
+        "draw_seeds": list(seeds),
+        "primary_draw": {
+            "index": 0,
+            "seed": int(seeds[0]),
+            "note": (
+                "Primary association is draw 1 alone, seed fixed in advance. It is the "
+                "quantity the pipeline computes (one scoring pass at this K) and keeps the "
+                "number comparable to the published two-draw results. The mean-of-draws "
+                "association is reported separately and is NOT the headline."
+            ),
+        },
+    }
+
+    eps_primary = eps_by_draw[:, 0]
+    out["primary_eps_association"] = es.associations(eps_primary, eps_exp)
+    out["ci_individual_double"] = {
+        stat: es.bootstrap_ci(eps_primary, eps_exp, stat=stat) for stat in ("spearman", "pearson", "slope")
+    }
+    out["ci_residue_pair_block"] = {
+        stat: es.block_bootstrap_ci(eps_primary, eps_exp, groups, stat=stat)
+        for stat in ("spearman", "pearson", "slope")
+    }
+
+    # Every draw's association, and their spread: how much a published per-domain rho depends
+    # on which decoding orders happened to be drawn. Study 1's lesson applied to association.
+    per_draw = []
+    for j in range(draws):
+        a = es.associations(eps_by_draw[:, j], eps_exp)
+        per_draw.append({"draw": j, "seed": int(seeds[j]), **{k: a[k] for k in ("spearman", "pearson", "slope")}})
+    rhos = np.array([d["spearman"] for d in per_draw], dtype=float)
+    finite = rhos[np.isfinite(rhos)]
+    out["per_draw_associations"] = per_draw
+    out["per_draw_spearman_spread"] = {
+        "min": float(finite.min()) if finite.size else float("nan"),
+        "max": float(finite.max()) if finite.size else float("nan"),
+        "range": float(finite.max() - finite.min()) if finite.size else float("nan"),
+        "sd": float(finite.std(ddof=1)) if finite.size > 1 else float("nan"),
+        "note": "spread of the per-domain Spearman across decoding draws; a direct measure of draw-level luck",
+    }
+
+    # Secondary: the mean over draws. A different estimand (D times the compute) and less
+    # attenuated, so it is NOT comparable to the published numbers.
+    eps_mean = eps_by_draw.mean(axis=1)
+    out["mean_of_draws_association"] = {
+        **es.associations(eps_mean, eps_exp),
+        "ci_residue_pair_block_spearman": es.block_bootstrap_ci(eps_mean, eps_exp, groups, stat="spearman"),
+        "note": (
+            f"eps_model averaged over {draws} draws: a different estimand from the primary, "
+            "worth D times the compute, and less attenuated by decoding noise -- report as "
+            "'what D draws would buy', never as the headline."
+        ),
+    }
+
+    # Reliability. ICC(1,1) attenuates the PRIMARY single-draw association; ICC(1,D) attaches
+    # to the mean-of-draws association. Kept apart deliberately.
+    icc = es.icc_reliability(eps_by_draw)
+    out["reliability_icc"] = {
+        **icc,
+        "applies_to": {
+            "icc": "the primary single-draw association",
+            "icc_mean_of_draws": f"the mean-of-{draws}-draws association",
+        },
+    }
+
+    # The two-draw estimator, twice over, for two different purposes.
+    rel_full = es.reliability(eps_by_draw[:, 0], eps_by_draw[:, 1])
+    rel_full["note"] = (
+        f"The OLD two-draw estimator on the FULL analysed panel (draws 1 and 2, seeds "
+        f"{seeds[0]}/{seeds[1]}). Same panel and same pairs as the ICC above, so this is the "
+        "apples-to-apples design comparison: it isolates what D draws changed, with sample "
+        "size held fixed."
+    )
+    n_sub = min(legacy_subset_n, eps_by_draw.shape[0])
+    rel_sub = es.reliability(eps_by_draw[:n_sub, 0], eps_by_draw[:n_sub, 1])
+    rel_sub["note"] = (
+        f"The legacy estimator's SAMPLE SIZE (n={n_sub}) applied to this panel's draws. It is "
+        "NOT a reproduction of the published 60-pair number: that one scored its own "
+        "61-sequence batch, and under score_only/v2 a score depends on batch composition, so "
+        "a 60-pair slice of a 300-pair batch is a different measurement. Reported to show what "
+        "the subset size costs in precision, not to compare against the published value."
+    )
+    out["legacy_two_draw"] = {
+        "full_panel_draws_1_2": rel_full,
+        "subset_n_only_same_batch": rel_sub,
+        "distinction": (
+            "full_panel_draws_1_2 varies ONLY the number of draws (design comparison); "
+            "subset_n_only_same_batch varies ONLY the sample size (precision comparison); "
+            "neither reproduces the published 60-pair figure, which also differed in batch."
+        ),
+    }
+
+    # Exploratory disattenuation, with its assumptions stated at the point of use.
+    rho_primary = out["primary_eps_association"].get("spearman", float("nan"))
+    rho_mean = out["mean_of_draws_association"].get("spearman", float("nan"))
+    dis: Dict = {
+        "status": "EXPLORATORY -- not a primary readout",
+        "assumptions": [
+            "classical test theory: observed = true + independent additive error of equal variance",
+            "corrects for MODEL DECODING noise only; experimental noise attenuates further and is not estimated",
+            "the attenuation factor sqrt(reliability) is derived for PEARSON; applying it to Spearman is an approximation",
+            "a reliability estimate is itself noisy, so a disattenuated value inherits that uncertainty and is not given an interval here",
+        ],
+    }
+    if icc.get("valid") and math.isfinite(rho_primary):
+        dis["primary_single_draw"] = {
+            "rho_observed": float(rho_primary),
+            "reliability_used": float(icc["icc"]),
+            "reliability_kind": "ICC(1,1), matching the single-draw primary association",
+            "rho_disattenuated": float(rho_primary / math.sqrt(icc["icc"])),
+        }
+    if icc.get("valid") and math.isfinite(rho_mean):
+        dis["mean_of_draws"] = {
+            "rho_observed": float(rho_mean),
+            "reliability_used": float(icc["icc_mean_of_draws"]),
+            "reliability_kind": f"ICC(1,{draws}) (Spearman-Brown), matching the mean-of-draws association",
+            "rho_disattenuated": float(rho_mean / math.sqrt(icc["icc_mean_of_draws"])),
+        }
+    out["disattenuation_exploratory"] = dis
+
+    # Within-position-pair association on the primary draw, in the shape clustered_sign_test wants.
+    per_pair = []
+    for g in sorted(set(groups)):
+        idx = [i for i, gg in enumerate(groups) if gg == g]
+        if len(idx) < 20:
+            continue
+        a_in = es.associations(eps_primary[idx], eps_exp[idx])
+        per_pair.append(
+            {
+                "residue_pair": list(g),
+                "n": len(idx),
+                "spearman": a_in["spearman"],
+                "pearson": a_in["pearson"],
+                "slope": a_in["slope"],
+                "ca_distance": float(np.median([base[i]["ca_distance"] for i in idx])),
+            }
+        )
+    if per_pair:
+        rhos_in = [p["spearman"] for p in per_pair if np.isfinite(p["spearman"])]
+        out["within_residue_pair"] = {
+            "note": (
+                "Per position-pair Spearman across substitution identities (groups with "
+                "n>=20) on the primary draw. Feeds clustered_sign_test with the domain as the "
+                "cluster -- pairs within a domain share constituent singles, so they are not "
+                "independent units."
+            ),
+            "pairs": per_pair,
+            "median_spearman": float(np.median(rhos_in)) if rhos_in else float("nan"),
+            "n_pairs_positive": int(sum(r > 0 for r in rhos_in)),
+            "n_pairs_tested": len(rhos_in),
+        }
+
+    # Everything step 2.5 needs to pool, so aggregation is a read rather than a reconstruction.
+    block = out["ci_residue_pair_block"]["spearman"]
+    out["meta_inputs"] = {
+        "spearman": float(rho_primary) if math.isfinite(rho_primary) else None,
+        "ci95_lo": block.get("lo"),
+        "ci95_hi": block.get("hi"),
+        "ci_kind": "residue-pair block bootstrap on the primary draw; feed through es.z_se_from_ci",
+        "n_pairs": len(base),
+        "icc_single_draw": float(icc["icc"]) if icc.get("valid") else None,
+        "within_pair_spearman": [p["spearman"] for p in per_pair],
+        "mutants": mutants,
+    }
+    return out
+
+
+def run_study2_domain(dms_id: str, pdb_code: str, args, out_path: str) -> Dict:
+    """Score one domain at D draws of the same panel and return its artifact.
+
+    Each draw is a separate invocation over a BYTE-IDENTICAL sequence list at its own decoding
+    seed. That matters: under `score_only/v2` the K decoding orders are shared across a batch,
+    so a score is invariant to batch composition but not to the seed -- which is exactly the
+    property that makes separate invocations at different seeds independent draws of the same
+    quantity. The identity of the batch across draws is asserted, not assumed.
+    """
+    seeds = list(args.seeds)
+    cfg = {
+        "arm": "study2",
+        "dms_id": dms_id,
+        "pdb_code": pdb_code,
+        "n_doubles_requested": args.n_doubles,
+        "decoding_orders": args.decoding_orders,
+        "draws": len(seeds),
+        "draw_seeds": seeds,
+        "primary_seed": seeds[0],
+        "sampling_seed": args.sampling_seed,
+        "model_name": PROTEINMPNN_MODEL_NAME,
+        "scoring_protocol": args.score_protocol,
+        "proteinmpnn_rev": _proteinmpnn_rev(),
+        "wt_reference_assumed": args.dms_wt,
+        "bootstrap_seed": args.bootstrap_seed,
+    }
+    cfg_id = _sha(json.dumps(cfg, sort_keys=True))[:16]
+
+    if os.path.isfile(out_path) and not args.rescore:
+        with open(out_path) as fh:
+            prev = json.load(fh)
+        if prev.get("schema") != STUDY2_SCHEMA:
+            raise SystemExit(
+                f"{out_path} is schema {prev.get('schema')!r}, not {STUDY2_SCHEMA!r}.\n"
+                "Refusing to reinterpret a differently-shaped artifact: the two-draw artifacts "
+                "store one eps_model per pair, this path stores D. Move it aside or pass --out-dir."
+            )
+        if prev.get("config_id") == cfg_id:
+            if args.reanalyze:
+                prev["analysis"] = analyze_study2_domain(prev["draws_rows"], seeds, args.legacy_subset)
+                prev["reanalyzed_utc"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+                with open(out_path, "w") as fh:
+                    json.dump(prev, fh, indent=2)
+                print(f"[{pdb_code}] re-analysed stored scores (no rescoring) -> {os.path.basename(out_path)}")
+                return prev
+            print(f"[{pdb_code}] reusing completed artifact {os.path.basename(out_path)} (config_id {cfg_id})")
+            return prev
+        guard_overwrite(out_path, args.force)
+
+    assay = load_assay(dms_id)
+    raw = _fetch_pdb(pdb_code)
+    md = pdb_metadata(raw)
+    pdb = trim_pdb_to_dms(raw, assay.wt_seq, pdb_code)
+    semantics = check_experimental_semantics(assay)
+    sample = _sample_doubles(assay, args.n_doubles, args.sampling_seed)
+    needed = sorted({m for d in sample for m in d["components"]})
+    ca = _ca_coords(pdb)
+
+    seqs = [assay.wt_seq] + [assay.singles[m][0] for m in needed] + [d["sequence"] for d in sample]
+    batch_sha = _sha("\n".join(seqs))
+    print(
+        f"\n=== [{pdb_code}] {dms_id} | WT {len(assay.wt_seq)} aa | "
+        f"{assay.meta['n_doubles_usable']} usable doubles -> {len(sample)} doubles + "
+        f"{len(needed)} singles + WT, K={args.decoding_orders}, D={len(seeds)} seeds {seeds}"
+    )
+
+    rows_by_draw: List[List[Dict]] = []
+    runtimes: Dict[str, float] = {}
+    for j, seed in enumerate(seeds):
+        fits, dt = _score_batch(pdb, seqs, args.decoding_orders, seed, args.score_protocol)
+        runtimes[f"draw{j}_seed{seed}_scoring"] = dt
+        f_wt = fits[0]
+        f_single = {m: fits[1 + i] for i, m in enumerate(needed)}
+        f_double = {d["mutant"]: fits[1 + len(needed) + i] for i, d in enumerate(sample)}
+        rows_by_draw.append(_build_rows(sample, assay, f_wt, f_single, f_double, ca, args.dms_wt))
+        print(f"[{pdb_code}] draw {j + 1}/{len(seeds)} (seed {seed}): {len(seqs)} sequences in {dt:.1f} s")
+
+    # Every draw must have scored the same pairs in the same order, or the (n_pairs, D) matrix
+    # would mix variants across columns.
+    ref = [r["mutant"] for r in rows_by_draw[0]]
+    for j, rows in enumerate(rows_by_draw[1:], start=1):
+        if [r["mutant"] for r in rows] != ref:
+            raise RuntimeError(f"[{pdb_code}] draw {j} scored a different pair ordering than draw 0")
+
+    analysis = analyze_study2_domain(rows_by_draw, seeds, args.legacy_subset)
+    legacy_path = args.verify_legacy or stamped_path(
+        args.out_dir,
+        f"score_only_epistasis_stability_{pdb_code}",
+        "json",
+        n=args.n_doubles,
+        k=args.decoding_orders,
+        **_protocol_tag(args.score_protocol),
+    )
+    analysis["legacy_comparability"] = verify_legacy_comparability(
+        {r["mutant"]: r["eps_model"] for r in rows_by_draw[0]}, legacy_path, cfg
+    )
+
+    artifact = {
+        "schema": STUDY2_SCHEMA,
+        "generated_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        "config": cfg,
+        "config_id": cfg_id,
+        "runtime_seconds": runtimes,
+        "batch": {
+            "n_sequences": len(seqs),
+            "sequence_list_sha256": batch_sha,
+            "note": "identical sequence list for every draw; only the decoding seed differs",
+        },
+        "provenance": {
+            **assay.meta,
+            "parquet_sha256": _pg.file_digest(assay.meta["parquet_path"]) if args.hash_parquet else None,
+        },
+        "structure": {
+            "pdb_code": pdb_code,
+            **md,
+            "trimmed_length": len(assay.wt_seq),
+            "trimmed_sequence": assay.wt_seq,
+            "trimmed_sequence_sha256": _sha(assay.wt_seq),
+            "raw_pdb_sha256": _sha(raw),
+        },
+        "experimental_semantics": semantics,
+        "draws_rows": rows_by_draw,
+        "analysis": analysis,
+        "environment": {"python": sys.version.split()[0], "numpy": np.__version__},
+    }
+    with open(out_path, "w") as fh:
+        json.dump(artifact, fh, indent=2)
+    print(f"[{pdb_code}] wrote {out_path}")
+    return artifact
+
+
+def cmd_study2(args) -> None:
+    """Row C Study 2: D draws, no quota, strata kept apart, selection recorded."""
+    elig = load_study2_eligibility(args.eligibility)
+    selected, selection = select_study2_domains(
+        elig, stratum=args.stratum, max_domains=args.max_domains, selection_seed=args.selection_seed
+    )
+    strata = {r["dms_id"]: r["stratum"] for r in selection["qualifying"]}
+    print("=== Study 2 domain selection (from the committed step-2.0 eligibility artifact) ===")
+    print(f"  stratum={args.stratum}  qualifying={selection['n_qualifying']}  selected={selection['n_selected']}")
+    print(f"  {selection['selection']}")
+    for entry in selection["selected"]:
+        print(f"    {entry['pdb_code']:>5}  {entry['stratum']:>4}  {entry['dms_id']}")
+
+    if args.dms_id:
+        # Any ELIGIBLE domain may be named, not just one of a hardcoded candidate list -- the
+        # legacy stability arm restricted --dms-id to Row B's six candidates, which would have
+        # refused eight of the eleven X-ray domains step 2.0 found.
+        all_eligible = {r["dms_id"]: r["pdb_code"] for r in selection["qualifying"]}
+        if args.dms_id not in all_eligible:
+            sys.exit(
+                f"--dms-id {args.dms_id} is not eligible in stratum {args.stratum}. Eligible: {sorted(all_eligible)}"
+            )
+        selected = [(args.dms_id, all_eligible[args.dms_id])]
+        print(f"\n--dms-id override: running only {selected}")
+    if not selected:
+        sys.exit("no eligible domains in this stratum")
+
+    artifacts = []
+    for dms_id, code in selected:
+        out_path = study2_out_path(args.out_dir, code, args)
+        art = run_study2_domain(dms_id, code, args, out_path)
+        art.setdefault("stratum", strata.get(dms_id))
+        artifacts.append(art)
+
+    index = {
+        "schema": "rowC-study2-index/1",
+        "generated_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        "selection": selection,
+        "config": {
+            "n_doubles": args.n_doubles,
+            "decoding_orders": args.decoding_orders,
+            "draws": len(args.seeds),
+            "draw_seeds": list(args.seeds),
+            "scoring_protocol": args.score_protocol,
+        },
+        "domains": [
+            {
+                "dms_id": a["config"]["dms_id"],
+                "pdb_code": a["config"]["pdb_code"],
+                "stratum": a.get("stratum"),
+                "artifact": os.path.basename(study2_out_path(args.out_dir, a["config"]["pdb_code"], args)),
+                "meta_inputs": a["analysis"]["meta_inputs"],
+                "legacy_comparability": a["analysis"].get("legacy_comparability", {}).get("comparable"),
+            }
+            for a in artifacts
+        ],
+        "note": (
+            "Per-domain inputs for step 2.5 only. No cross-domain pooling is performed here: "
+            "meta_analyze and clustered_sign_test are run in the analysis step, never inside "
+            "the scoring harness."
+        ),
+    }
+    idx_path = stamped_path(
+        args.out_dir,
+        f"score_only_epistasis_study2_{args.stratum}_index",
+        "json",
+        n=args.n_doubles,
+        k=args.decoding_orders,
+        d=len(args.seeds),
+        s=_seed_tag(args.seeds),
+        **_protocol_tag(args.score_protocol),
+    )
+    guard_overwrite(idx_path, args.force or args.rescore)
+    with open(idx_path, "w") as fh:
+        json.dump(index, fh, indent=2)
+    print(f"\nwrote {idx_path}")

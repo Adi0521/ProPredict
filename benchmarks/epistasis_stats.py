@@ -536,6 +536,17 @@ def icc_reliability(
         return out
     out.update(valid=True, attenuation=math.sqrt(icc))
 
+    # ICC(1,1) is the reliability of a SINGLE draw; the reliability of the MEAN of d draws is
+    # higher, by Spearman-Brown. The two attach to different estimands and must not be
+    # swapped: an association computed from one draw is attenuated by ICC(1,1), one computed
+    # from the mean of d draws by ICC(1,d). Reported together so the pairing is explicit.
+    out["icc_mean_of_draws"] = float(d * icc / (1.0 + (d - 1) * icc))
+    out["attenuation_mean_of_draws"] = math.sqrt(out["icc_mean_of_draws"])
+    out["icc_kinds"] = {
+        "icc": "ICC(1,1) -- reliability of a single draw; attenuates a single-draw statistic",
+        "icc_mean_of_draws": f"ICC(1,{d}) (Spearman-Brown) -- reliability of the mean of the {d} draws",
+    }
+
     rng = np.random.default_rng(seed)
     draws = []
     for _ in range(n_boot):
