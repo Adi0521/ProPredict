@@ -1,0 +1,2673 @@
+{
+ "schema": "rowC-study2-aggregation/1",
+ "config": {
+  "n": 300,
+  "k": 8,
+  "d": 5,
+  "seeds": "37-41",
+  "min_blocks": 3,
+  "primary_stratum": "xray"
+ },
+ "note": "Strata are analysed separately and never pooled. X-ray is primary by pre-registration, fixed before any of these numbers existed.",
+ "strata": {
+  "xray": {
+   "stratum": "xray",
+   "is_primary": true,
+   "n_domains_scored": 11,
+   "n_domains_in_meta": 8,
+   "screen": {
+    "rule": "amendment A3: >= 3 residue-pair blocks AND a block-bootstrap interval strictly inside (-1, 1)",
+    "excluded": [
+     {
+      "pdb_code": "1F0M",
+      "rho": 0.2140761564017378,
+      "n_blocks": 2,
+      "block_ci": [
+       0.05452292811081921,
+       0.35163748448135623
+      ],
+      "reasons": [
+       "only 2 residue-pair block(s), A3 requires >= 3"
+      ]
+     },
+     {
+      "pdb_code": "5JRT",
+      "rho": 0.33549128323648036,
+      "n_blocks": 1,
+      "block_ci": [
+       0.33549128323648036,
+       0.33549128323648036
+      ],
+      "reasons": [
+       "only 1 residue-pair block(s), A3 requires >= 3",
+       "non-positive interval width: [0.3355, 0.3355]"
+      ]
+     },
+     {
+      "pdb_code": "1I2T",
+      "rho": 0.303502927810309,
+      "n_blocks": 1,
+      "block_ci": [
+       0.303502927810309,
+       0.303502927810309
+      ],
+      "reasons": [
+       "only 1 residue-pair block(s), A3 requires >= 3",
+       "non-positive interval width: [0.3035, 0.3035]"
+      ]
+     }
+    ]
+   },
+   "primary": {
+    "k": 8,
+    "valid": true,
+    "method": "reml",
+    "transform": "fisher_z",
+    "alpha": 0.05,
+    "per_domain": [
+     {
+      "label": "4G3O",
+      "effect": 0.04352981699796664,
+      "z": 0.043557342383449965,
+      "se_z": 0.11249182653767956,
+      "weight": 0.14969835654033437
+     },
+     {
+      "label": "1TG0",
+      "effect": 0.5905394504383382,
+      "z": 0.6784939770462691,
+      "se_z": 0.16463498062272716,
+      "weight": 0.12846468012501397
+     },
+     {
+      "label": "3DKM",
+      "effect": 0.37610240113779037,
+      "z": 0.3955120923202447,
+      "se_z": 0.16587432581661474,
+      "weight": 0.12795022280304433
+     },
+     {
+      "label": "1ORC",
+      "effect": -0.0699647773864154,
+      "z": -0.07007927468776134,
+      "se_z": 0.1815792547531664,
+      "weight": 0.12146997884184231
+     },
+     {
+      "label": "1LP1",
+      "effect": 0.006885409837887088,
+      "z": 0.006885518650812493,
+      "se_z": 0.22647293170932675,
+      "weight": 0.10381808028687409
+     },
+     {
+      "label": "1TUD",
+      "effect": 0.257851309458994,
+      "z": 0.2638053098198888,
+      "se_z": 0.15933356972835838,
+      "weight": 0.13066757863217052
+     },
+     {
+      "label": "3L1X",
+      "effect": 0.27191857687307636,
+      "z": 0.2789344215309562,
+      "se_z": 0.1987445925159617,
+      "weight": 0.11453023251109808
+     },
+     {
+      "label": "1YU5",
+      "effect": 0.6870174113045701,
+      "z": 0.8422849207695523,
+      "se_z": 0.17687612473590839,
+      "weight": 0.12340087025962228
+     }
+    ],
+    "z_mean": 0.3068470653935543,
+    "se_z_mean": 0.11439991629776078,
+    "ci95": [
+     0.03659425218653711,
+     0.5770998786005714
+    ],
+    "ci95_kind": "Hartung-Knapp-Sidik-Jonkman, t on k-1 df (primary)",
+    "ci95_normal": [
+     0.08262734961554638,
+     0.5310667811715621
+    ],
+    "ci95_dl": [
+     0.0823464881160618,
+     0.5313498950200802
+    ],
+    "tau2": 0.07477033530810219,
+    "tau2_ci95": [
+     0.016400621774912378,
+     0.40465890698550605
+    ],
+    "tau2_dl": 0.07503127359057701,
+    "tau2_reml": 0.07477033530810219,
+    "reml_converged": true,
+    "tau": 0.2734416488176265,
+    "q": 26.040716610793098,
+    "q_df": 7,
+    "q_pvalue": 0.0004953004321471451,
+    "i2": 0.7311901932415059,
+    "pi95": [
+     -0.4184370739957936,
+     1.032131204782902
+    ],
+    "pi95_kind": "Higgins-Thompson-Spiegelhalter, t on k-2 df",
+    "t_multiplier_pi": 2.4469118511449692,
+    "rho_mean": 0.2975660440255733,
+    "rho_mean_kind": "tanh of the pooled z: the MEDIAN pooled correlation, not a mean",
+    "ci95_rho": [
+     0.03657792599802946,
+     0.5205543669732179
+    ],
+    "pi95_rho": [
+     -0.3956129346148051,
+     0.7747616846184935
+    ],
+    "ci95_excludes_zero": true,
+    "pi95_lower_positive": false,
+    "generalizable": false,
+    "decision_rule": "pre-registered: generalizable iff the pooled mean's 95% interval excludes zero AND the 95% prediction interval's lower bound is above zero. A positive mean with a prediction interval spanning zero means 'holds on average over these domains, cannot be relied on for the next one'.",
+    "se_source": "block_bootstrap",
+    "effect_field": "rho"
+   },
+   "sensitivities": {
+    "dl_instead_of_reml": {
+     "k": 8,
+     "valid": true,
+     "method": "dl",
+     "transform": "fisher_z",
+     "alpha": 0.05,
+     "per_domain": [
+      {
+       "label": "4G3O",
+       "effect": 0.04352981699796664,
+       "z": 0.043557342383449965,
+       "se_z": 0.11249182653767956,
+       "weight": 0.14962852750528696
+      },
+      {
+       "label": "1TG0",
+       "effect": 0.5905394504383382,
+       "z": 0.6784939770462691,
+       "se_z": 0.16463498062272716,
+       "weight": 0.12845897862923164
+      },
+      {
+       "label": "3DKM",
+       "effect": 0.37610240113779037,
+       "z": 0.3955120923202447,
+       "se_z": 0.16587432581661474,
+       "weight": 0.1279458531740097
+      },
+      {
+       "label": "1ORC",
+       "effect": -0.0699647773864154,
+       "z": -0.07007927468776134,
+       "se_z": 0.1815792547531664,
+       "weight": 0.12148148653803152
+      },
+      {
+       "label": "1LP1",
+       "effect": 0.006885409837887088,
+       "z": 0.006885518650812493,
+       "se_z": 0.22647293170932675,
+       "weight": 0.10386438218118253
+      },
+      {
+       "label": "1TUD",
+       "effect": 0.257851309458994,
+       "z": 0.2638053098198888,
+       "se_z": 0.15933356972835838,
+       "weight": 0.13065605536998173
+      },
+      {
+       "label": "3L1X",
+       "effect": 0.27191857687307636,
+       "z": 0.2789344215309562,
+       "se_z": 0.1987445925159617,
+       "weight": 0.11455689526172358
+      },
+      {
+       "label": "1YU5",
+       "effect": 0.6870174113045701,
+       "z": 0.8422849207695523,
+       "se_z": 0.17687612473590839,
+       "weight": 0.12340782134055235
+      }
+     ],
+     "z_mean": 0.306848191568071,
+     "se_z_mean": 0.11454379020372314,
+     "ci95": [
+      0.03659222941782797,
+      0.5771041537183141
+     ],
+     "ci95_kind": "Hartung-Knapp-Sidik-Jonkman, t on k-1 df (primary)",
+     "ci95_normal": [
+      0.0823464881160618,
+      0.5313498950200802
+     ],
+     "ci95_dl": [
+      0.0823464881160618,
+      0.5313498950200802
+     ],
+     "tau2": 0.07503127359057701,
+     "tau2_ci95": [
+      0.016400621774912378,
+      0.40465890698550605
+     ],
+     "tau2_dl": 0.07503127359057701,
+     "tau2_reml": 0.07477033530810219,
+     "reml_converged": true,
+     "tau": 0.2739183703050546,
+     "q": 26.040716610793098,
+     "q_df": 7,
+     "q_pvalue": 0.0004953004321471451,
+     "i2": 0.7311901932415059,
+     "pi95": [
+      -0.4196479455597207,
+      1.0333443286958628
+     ],
+     "pi95_kind": "Higgins-Thompson-Spiegelhalter, t on k-2 df",
+     "t_multiplier_pi": 2.4469118511449692,
+     "rho_mean": 0.2975670704820035,
+     "rho_mean_kind": "tanh of the pooled z: the MEDIAN pooled correlation, not a mean",
+     "ci95_rho": [
+      0.03657590593552348,
+      0.5205574836260898
+     ],
+     "pi95_rho": [
+      -0.39663380362942635,
+      0.7752461684315242
+     ],
+     "ci95_excludes_zero": true,
+     "pi95_lower_positive": false,
+     "generalizable": false,
+     "decision_rule": "pre-registered: generalizable iff the pooled mean's 95% interval excludes zero AND the 95% prediction interval's lower bound is above zero. A positive mean with a prediction interval spanning zero means 'holds on average over these domains, cannot be relied on for the next one'.",
+     "se_source": "block_bootstrap",
+     "effect_field": "rho"
+    },
+    "mean_of_5_draws_effect": {
+     "k": 8,
+     "valid": true,
+     "method": "reml",
+     "transform": "fisher_z",
+     "alpha": 0.05,
+     "per_domain": [
+      {
+       "label": "4G3O",
+       "effect": 0.11081456460627341,
+       "z": 0.11127153232849683,
+       "se_z": 0.11249182653767956,
+       "weight": 0.14992181810360597
+      },
+      {
+       "label": "1TG0",
+       "effect": 0.5904714496827742,
+       "z": 0.6783895698456819,
+       "se_z": 0.16463498062272716,
+       "weight": 0.12848279610757873
+      },
+      {
+       "label": "3DKM",
+       "effect": 0.3818717985755397,
+       "z": 0.4022491766347468,
+       "se_z": 0.16587432581661474,
+       "weight": 0.12796408164410925
+      },
+      {
+       "label": "1ORC",
+       "effect": -0.025365615173501926,
+       "z": -0.025371057475619192,
+       "se_z": 0.1815792547531664,
+       "weight": 0.12143311734440844
+      },
+      {
+       "label": "1LP1",
+       "effect": -0.0570273003033367,
+       "z": -0.05708924095230049,
+       "se_z": 0.22647293170932675,
+       "weight": 0.10367030523066696
+      },
+      {
+       "label": "1TUD",
+       "effect": 0.28643607151190564,
+       "z": 0.2946794536760555,
+       "se_z": 0.15933356972835838,
+       "weight": 0.1307043073348079
+      },
+      {
+       "label": "3L1X",
+       "effect": 0.29126590295447724,
+       "z": 0.29994895976821523,
+       "se_z": 0.1987445925159617,
+       "weight": 0.1144450151044813
+      },
+      {
+       "label": "1YU5",
+       "effect": 0.7084527605862287,
+       "z": 0.8840706862810203,
+       "se_z": 0.17687612473590839,
+       "weight": 0.12337855913034153
+      }
+     ],
+     "z_mean": 0.32823642461201674,
+     "se_z_mean": 0.11394370655321968,
+     "ci95": [
+      0.056496550297831793,
+      0.5999762989262016
+     ],
+     "ci95_kind": "Hartung-Knapp-Sidik-Jonkman, t on k-1 df (primary)",
+     "ci95_normal": [
+      0.10491086350270562,
+      0.5515619857213279
+     ],
+     "ci95_dl": [
+      0.10820822719317075,
+      0.5483903100815672
+     ],
+     "tau2": 0.07394518085159726,
+     "tau2_ci95": [
+      0.015815715646730785,
+      0.4160246111977179
+     ],
+     "tau2_dl": 0.07098891636196421,
+     "tau2_reml": 0.07394518085159726,
+     "reml_converged": true,
+     "tau": 0.2719286319084426,
+     "q": 25.014885983825387,
+     "q_df": 7,
+     "q_pvalue": 0.0007542032721593964,
+     "i2": 0.720166623804474,
+     "pi95": [
+      -0.3932016191079736,
+      1.049674468332007
+     ],
+     "pi95_kind": "Higgins-Thompson-Spiegelhalter, t on k-2 df",
+     "t_multiplier_pi": 2.4469118511449692,
+     "rho_mean": 0.3169352369015013,
+     "rho_mean_kind": "tanh of the pooled z: the MEDIAN pooled correlation, not a mean",
+     "ci95_rho": [
+      0.056436517246815414,
+      0.5370327016263007
+     ],
+     "pi95_rho": [
+      -0.37411702962567295,
+      0.7816797655777332
+     ],
+     "ci95_excludes_zero": true,
+     "pi95_lower_positive": false,
+     "generalizable": false,
+     "decision_rule": "pre-registered: generalizable iff the pooled mean's 95% interval excludes zero AND the 95% prediction interval's lower bound is above zero. A positive mean with a prediction interval spanning zero means 'holds on average over these domains, cannot be relied on for the next one'.",
+     "se_source": "block_bootstrap",
+     "effect_field": "rho_mean_of_draws"
+    },
+    "all_domains_individual_double_se": {
+     "k": 11,
+     "valid": true,
+     "method": "reml",
+     "transform": "fisher_z",
+     "alpha": 0.05,
+     "per_domain": [
+      {
+       "label": "4G3O",
+       "effect": 0.04352981699796664,
+       "z": 0.043557342383449965,
+       "se_z": 0.05799215032927146,
+       "weight": 0.0913656457978948
+      },
+      {
+       "label": "1TG0",
+       "effect": 0.5905394504383382,
+       "z": 0.6784939770462691,
+       "se_z": 0.06063868990392476,
+       "weight": 0.09097949689214
+      },
+      {
+       "label": "1F0M",
+       "effect": 0.2140761564017378,
+       "z": 0.21743940240521614,
+       "se_z": 0.06117187321456849,
+       "weight": 0.09090002356868405
+      },
+      {
+       "label": "3DKM",
+       "effect": 0.37610240113779037,
+       "z": 0.3955120923202447,
+       "se_z": 0.05874334570270727,
+       "weight": 0.09125746267706633
+      },
+      {
+       "label": "1ORC",
+       "effect": -0.0699647773864154,
+       "z": -0.07007927468776134,
+       "se_z": 0.06334677816290168,
+       "weight": 0.09057012835156866
+      },
+      {
+       "label": "1LP1",
+       "effect": 0.006885409837887088,
+       "z": 0.006885518650812493,
+       "se_z": 0.05514381159440632,
+       "weight": 0.09176541249262733
+      },
+      {
+       "label": "1TUD",
+       "effect": 0.257851309458994,
+       "z": 0.2638053098198888,
+       "se_z": 0.06313598640585719,
+       "weight": 0.09060249982650355
+      },
+      {
+       "label": "5JRT",
+       "effect": 0.33549128323648036,
+       "z": 0.3490032548585372,
+       "se_z": 0.06552090712699736,
+       "weight": 0.09023134341915554
+      },
+      {
+       "label": "3L1X",
+       "effect": 0.27191857687307636,
+       "z": 0.2789344215309562,
+       "se_z": 0.06070162685324241,
+       "weight": 0.09097014486884669
+      },
+      {
+       "label": "1I2T",
+       "effect": 0.303502927810309,
+       "z": 0.313373444939365,
+       "se_z": 0.05968488762600014,
+       "weight": 0.09112027008829311
+      },
+      {
+       "label": "1YU5",
+       "effect": 0.6870174113045701,
+       "z": 0.8422849207695523,
+       "se_z": 0.06548144195063722,
+       "weight": 0.0902375720172199
+      }
+     ],
+     "z_mean": 0.3011797027093652,
+     "se_z_mean": 0.08220984413593069,
+     "ci95": [
+      0.11783536902798847,
+      0.484524036390742
+     ],
+     "ci95_kind": "Hartung-Knapp-Sidik-Jonkman, t on k-1 df (primary)",
+     "ci95_normal": [
+      0.1400513690282897,
+      0.4623080363904407
+     ],
+     "ci95_dl": [
+      0.1424436297300034,
+      0.4598810767610319
+     ],
+     "tau2": 0.07060846089894487,
+     "tau2_ci95": [
+      0.03255804145002714,
+      0.2259404435442522
+     ],
+     "tau2_dl": 0.06840160161439907,
+     "tau2_reml": 0.07060846089894487,
+     "reml_converged": true,
+     "tau": 0.26572252614135833,
+     "q": 194.7135811800996,
+     "q_df": 10,
+     "q_pvalue": 2.040620237192503e-36,
+     "i2": 0.9486425140999767,
+     "pi95": [
+      -0.3280372661976173,
+      0.9303966716163478
+     ],
+     "pi95_kind": "Higgins-Thompson-Spiegelhalter, t on k-2 df",
+     "t_multiplier_pi": 2.262157162854099,
+     "rho_mean": 0.2923918306176757,
+     "rho_mean_kind": "tanh of the pooled z: the MEDIAN pooled correlation, not a mean",
+     "ci95_rho": [
+      0.11729299301471353,
+      0.44985943569630266
+     ],
+     "pi95_rho": [
+      -0.31675607223387403,
+      0.7307787837274946
+     ],
+     "ci95_excludes_zero": true,
+     "pi95_lower_positive": false,
+     "generalizable": false,
+     "decision_rule": "pre-registered: generalizable iff the pooled mean's 95% interval excludes zero AND the 95% prediction interval's lower bound is above zero. A positive mean with a prediction interval spanning zero means 'holds on average over these domains, cannot be relied on for the next one'.",
+     "se_source": "individual_double",
+     "effect_field": "rho"
+    },
+    "all_domains_textbook_se": {
+     "k": 11,
+     "valid": true,
+     "method": "reml",
+     "transform": "fisher_z",
+     "alpha": 0.05,
+     "per_domain": [
+      {
+       "label": "4G3O",
+       "effect": 0.04352981699796664,
+       "z": 0.043557342383449965,
+       "se_z": 0.061507438437679904,
+       "weight": 0.09090909090909091
+      },
+      {
+       "label": "1TG0",
+       "effect": 0.5905394504383382,
+       "z": 0.6784939770462691,
+       "se_z": 0.061507438437679904,
+       "weight": 0.09090909090909091
+      },
+      {
+       "label": "1F0M",
+       "effect": 0.2140761564017378,
+       "z": 0.21743940240521614,
+       "se_z": 0.061507438437679904,
+       "weight": 0.09090909090909091
+      },
+      {
+       "label": "3DKM",
+       "effect": 0.37610240113779037,
+       "z": 0.3955120923202447,
+       "se_z": 0.061507438437679904,
+       "weight": 0.09090909090909091
+      },
+      {
+       "label": "1ORC",
+       "effect": -0.0699647773864154,
+       "z": -0.07007927468776134,
+       "se_z": 0.061507438437679904,
+       "weight": 0.09090909090909091
+      },
+      {
+       "label": "1LP1",
+       "effect": 0.006885409837887088,
+       "z": 0.006885518650812493,
+       "se_z": 0.061507438437679904,
+       "weight": 0.09090909090909091
+      },
+      {
+       "label": "1TUD",
+       "effect": 0.257851309458994,
+       "z": 0.2638053098198888,
+       "se_z": 0.061507438437679904,
+       "weight": 0.09090909090909091
+      },
+      {
+       "label": "5JRT",
+       "effect": 0.33549128323648036,
+       "z": 0.3490032548585372,
+       "se_z": 0.061507438437679904,
+       "weight": 0.09090909090909091
+      },
+      {
+       "label": "3L1X",
+       "effect": 0.27191857687307636,
+       "z": 0.2789344215309562,
+       "se_z": 0.061507438437679904,
+       "weight": 0.09090909090909091
+      },
+      {
+       "label": "1I2T",
+       "effect": 0.303502927810309,
+       "z": 0.313373444939365,
+       "se_z": 0.061507438437679904,
+       "weight": 0.09090909090909091
+      },
+      {
+       "label": "1YU5",
+       "effect": 0.6870174113045701,
+       "z": 0.8422849207695523,
+       "se_z": 0.061507438437679904,
+       "weight": 0.09090909090909091
+      }
+     ],
+     "z_mean": 0.30174640091241184,
+     "se_z_mean": 0.0823632462447206,
+     "ci95": [
+      0.11822965198059457,
+      0.48526314984422914
+     ],
+     "ci95_kind": "Hartung-Knapp-Sidik-Jonkman, t on k-1 df (primary)",
+     "ci95_normal": [
+      0.14031740462295558,
+      0.46317539720186807
+     ],
+     "ci95_dl": [
+      0.14031740462295558,
+      0.46317539720186807
+     ],
+     "tau2": 0.07083758266848832,
+     "tau2_ci95": [
+      0.032647095016771197,
+      0.2260331984492265
+     ],
+     "tau2_dl": 0.07083758266848832,
+     "tau2_reml": 0.07083758266848832,
+     "reml_converged": true,
+     "tau": 0.26615330670214926,
+     "q": 197.24423329068202,
+     "q_df": 10,
+     "q_pvalue": 6.059500064541144e-37,
+     "i2": 0.9493014328826392,
+     "pi95": [
+      -0.32850409168900846,
+      0.9319968935138321
+     ],
+     "pi95_kind": "Higgins-Thompson-Spiegelhalter, t on k-2 df",
+     "t_multiplier_pi": 2.262157162854099,
+     "rho_mean": 0.2929099941870059,
+     "rho_mean_kind": "tanh of the pooled z: the MEDIAN pooled correlation, not a mean",
+     "ci95_rho": [
+      0.11768183355923746,
+      0.4504487761031973
+     ],
+     "pi95_rho": [
+      -0.3171759969406513,
+      0.7315235553364281
+     ],
+     "ci95_excludes_zero": true,
+     "pi95_lower_positive": false,
+     "generalizable": false,
+     "decision_rule": "pre-registered: generalizable iff the pooled mean's 95% interval excludes zero AND the 95% prediction interval's lower bound is above zero. A positive mean with a prediction interval spanning zero means 'holds on average over these domains, cannot be relied on for the next one'.",
+     "se_source": "textbook_n",
+     "effect_field": "rho",
+     "warning": "z_se_from_n assumes independent doubles. Declared sensitivity only -- it misbooks within-domain dependence as between-domain heterogeneity, corrupting tau^2 and I^2."
+    }
+   },
+   "sign_test": {
+    "k_clusters": 11,
+    "n_units": 48,
+    "valid": true,
+    "alternative": "two-sided",
+    "per_cluster": [
+     {
+      "cluster": "4G3O",
+      "n_units": 7,
+      "mean": 0.15093432319947134,
+      "median": 0.09295918367346936,
+      "n_positive": 6,
+      "n_zero": 0,
+      "fraction_positive": 0.8571428571428571,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "1TG0",
+      "n_units": 3,
+      "mean": 0.40711302676217215,
+      "median": 0.4086903602726387,
+      "n_positive": 3,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "1F0M",
+      "n_units": 2,
+      "mean": 0.2030802062960877,
+      "median": 0.2030802062960877,
+      "n_positive": 2,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "3DKM",
+      "n_units": 8,
+      "mean": 0.027440411316469883,
+      "median": 0.010623134180710241,
+      "n_positive": 4,
+      "n_zero": 0,
+      "fraction_positive": 0.5,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "1ORC",
+      "n_units": 3,
+      "mean": 0.16834466563206715,
+      "median": 0.2847519963725219,
+      "n_positive": 2,
+      "n_zero": 0,
+      "fraction_positive": 0.6666666666666666,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "1LP1",
+      "n_units": 3,
+      "mean": 0.17983366047572577,
+      "median": 0.03322330450983172,
+      "n_positive": 2,
+      "n_zero": 0,
+      "fraction_positive": 0.6666666666666666,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "1TUD",
+      "n_units": 7,
+      "mean": 0.2576935212038137,
+      "median": 0.2191040843214756,
+      "n_positive": 6,
+      "n_zero": 0,
+      "fraction_positive": 0.8571428571428571,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "5JRT",
+      "n_units": 1,
+      "mean": 0.33549128323648036,
+      "median": 0.33549128323648036,
+      "n_positive": 1,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": true
+     },
+     {
+      "cluster": "3L1X",
+      "n_units": 9,
+      "mean": 0.32130048065427985,
+      "median": 0.24175824175824176,
+      "n_positive": 9,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "1I2T",
+      "n_units": 1,
+      "mean": 0.303502927810309,
+      "median": 0.303502927810309,
+      "n_positive": 1,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": true
+     },
+     {
+      "cluster": "1YU5",
+      "n_units": 4,
+      "mean": 0.45651196779111064,
+      "median": 0.44183582012718015,
+      "n_positive": 4,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     }
+    ],
+    "cluster_weighted_mean": 0.2555678613070898,
+    "unit_weighted_mean": 0.231431230847012,
+    "weighting": "primary statistic weights each cluster equally (mean of cluster means); unit_weighted_mean pools position pairs instead and is reported as a sensitivity",
+    "p_cluster_signflip": 0.0009765625,
+    "p_cluster_kind": "cluster-level sign flipping, exact over all 2048 assignments",
+    "exact": true,
+    "n_assignments": 2048,
+    "min_attainable_p": 0.0009765625,
+    "n_positive": 40,
+    "n_nonzero": 48,
+    "n_zero_excluded_from_signs": 0,
+    "p_naive_sign": 3.3052667092192682e-06,
+    "p_naive_wilcoxon": 9.545255608145453e-08,
+    "p_naive_kind": "unit-level, treats every position pair as independent \u2014 reported to measure the overstatement, not to be used",
+    "median": 0.22266429678242639,
+    "cluster_boot_ci95_fraction_positive": [
+     0.7,
+     0.9487179487179487
+    ],
+    "cluster_boot_ci95_median": [
+     0.0946778711484594,
+     0.3545796964763159
+    ],
+    "design_effect": 1.5762380744778273,
+    "effective_n_units": 30.452252598898383,
+    "design_effect_kind": "cluster-bootstrap variance of the unit-weighted mean / the variance an independence assumption gives",
+    "n_boot": 2000,
+    "at_resolution_floor": "p = 0.000977 is the smallest value 11 clusters can produce; the true p-value may be smaller but this design cannot resolve it",
+    "single_unit_clusters": [
+     "5JRT",
+     "1I2T"
+    ],
+    "n_domains_contributing": 11,
+    "screen": "none -- amendment A3 screens the meta-analysis only, because it exists to remove degenerate STANDARD ERRORS and this test consumes none."
+   },
+   "descriptive": {
+    "rho_all_domains": [
+     [
+      "1F0M",
+      0.2140761564017378
+     ],
+     [
+      "1I2T",
+      0.303502927810309
+     ],
+     [
+      "1LP1",
+      0.006885409837887088
+     ],
+     [
+      "1ORC",
+      -0.0699647773864154
+     ],
+     [
+      "1TG0",
+      0.5905394504383382
+     ],
+     [
+      "1TUD",
+      0.257851309458994
+     ],
+     [
+      "1YU5",
+      0.6870174113045701
+     ],
+     [
+      "3DKM",
+      0.37610240113779037
+     ],
+     [
+      "3L1X",
+      0.27191857687307636
+     ],
+     [
+      "4G3O",
+      0.04352981699796664
+     ],
+     [
+      "5JRT",
+      0.33549128323648036
+     ]
+    ],
+    "icc_single_draw_min": 0.9043360713879224,
+    "icc_single_draw_max": 0.9818319579461168
+   }
+  },
+  "nmr": {
+   "stratum": "nmr",
+   "is_primary": false,
+   "n_domains_scored": 32,
+   "n_domains_in_meta": 16,
+   "screen": {
+    "rule": "amendment A3: >= 3 residue-pair blocks AND a block-bootstrap interval strictly inside (-1, 1)",
+    "excluded": [
+     {
+      "pdb_code": "2KRU",
+      "rho": 0.7226711407904531,
+      "n_blocks": 2,
+      "block_ci": [
+       0.3523582478520159,
+       0.7226711407904531
+      ],
+      "reasons": [
+       "only 2 residue-pair block(s), A3 requires >= 3"
+      ]
+     },
+     {
+      "pdb_code": "1O6X",
+      "rho": 0.21416282403137812,
+      "n_blocks": 2,
+      "block_ci": [
+       0.1391473783656117,
+       0.2907447391318359
+      ],
+      "reasons": [
+       "only 2 residue-pair block(s), A3 requires >= 3"
+      ]
+     },
+     {
+      "pdb_code": "2MYX",
+      "rho": 0.33111034567050746,
+      "n_blocks": 2,
+      "block_ci": [
+       0.33111034567050746,
+       0.6205678655870107
+      ],
+      "reasons": [
+       "only 2 residue-pair block(s), A3 requires >= 3"
+      ]
+     },
+     {
+      "pdb_code": "2D1U",
+      "rho": 0.25374948610540116,
+      "n_blocks": 2,
+      "block_ci": [
+       0.055101076802946014,
+       0.42186516835473203
+      ],
+      "reasons": [
+       "only 2 residue-pair block(s), A3 requires >= 3"
+      ]
+     },
+     {
+      "pdb_code": "1K1V",
+      "rho": 0.7092963255147279,
+      "n_blocks": 2,
+      "block_ci": [
+       0.18681185830481356,
+       0.7092963255147279
+      ],
+      "reasons": [
+       "only 2 residue-pair block(s), A3 requires >= 3"
+      ]
+     },
+     {
+      "pdb_code": "1WCL",
+      "rho": 0.18307536750408338,
+      "n_blocks": 2,
+      "block_ci": [
+       -0.19805598141328568,
+       0.7698858612651716
+      ],
+      "reasons": [
+       "only 2 residue-pair block(s), A3 requires >= 3"
+      ]
+     },
+     {
+      "pdb_code": "2MI6",
+      "rho": 0.6868960766230735,
+      "n_blocks": 1,
+      "block_ci": [
+       0.6868960766230735,
+       0.6868960766230735
+      ],
+      "reasons": [
+       "only 1 residue-pair block(s), A3 requires >= 3",
+       "non-positive interval width: [0.6869, 0.6869]"
+      ]
+     },
+     {
+      "pdb_code": "1W4G",
+      "rho": 0.2547157190635451,
+      "n_blocks": 3,
+      "block_ci": [
+       0.02834088532589752,
+       1.0
+      ],
+      "reasons": [
+       "block-bootstrap interval touches the boundary: [0.0283, 1.0000]"
+      ]
+     },
+     {
+      "pdb_code": "1PSE",
+      "rho": -0.09085567617417971,
+      "n_blocks": 1,
+      "block_ci": [
+       -0.09085567617417971,
+       -0.09085567617417971
+      ],
+      "reasons": [
+       "only 1 residue-pair block(s), A3 requires >= 3",
+       "non-positive interval width: [-0.0909, -0.0909]"
+      ]
+     },
+     {
+      "pdb_code": "2KWH",
+      "rho": 0.39651418349092765,
+      "n_blocks": 1,
+      "block_ci": [
+       0.39651418349092765,
+       0.39651418349092765
+      ],
+      "reasons": [
+       "only 1 residue-pair block(s), A3 requires >= 3",
+       "non-positive interval width: [0.3965, 0.3965]"
+      ]
+     },
+     {
+      "pdb_code": "2LCL",
+      "rho": 0.08924588050978344,
+      "n_blocks": 1,
+      "block_ci": [
+       0.08924588050978344,
+       0.08924588050978344
+      ],
+      "reasons": [
+       "only 1 residue-pair block(s), A3 requires >= 3",
+       "non-positive interval width: [0.0892, 0.0892]"
+      ]
+     },
+     {
+      "pdb_code": "1GYZ",
+      "rho": 0.466515850176113,
+      "n_blocks": 1,
+      "block_ci": [
+       0.466515850176113,
+       0.466515850176113
+      ],
+      "reasons": [
+       "only 1 residue-pair block(s), A3 requires >= 3",
+       "non-positive interval width: [0.4665, 0.4665]"
+      ]
+     },
+     {
+      "pdb_code": "5UBS",
+      "rho": 0.2770515227946977,
+      "n_blocks": 2,
+      "block_ci": [
+       0.2625192639670968,
+       0.5078194635766956
+      ],
+      "reasons": [
+       "only 2 residue-pair block(s), A3 requires >= 3"
+      ]
+     },
+     {
+      "pdb_code": "2N88",
+      "rho": 0.2677069745219391,
+      "n_blocks": 2,
+      "block_ci": [
+       -0.11162616227045356,
+       0.2677069745219391
+      ],
+      "reasons": [
+       "only 2 residue-pair block(s), A3 requires >= 3"
+      ]
+     },
+     {
+      "pdb_code": "1E0L",
+      "rho": 0.11755819509105657,
+      "n_blocks": 2,
+      "block_ci": [
+       0.11755819509105657,
+       0.48327879319977646
+      ],
+      "reasons": [
+       "only 2 residue-pair block(s), A3 requires >= 3"
+      ]
+     },
+     {
+      "pdb_code": "2WQG",
+      "rho": 0.6891818797986644,
+      "n_blocks": 2,
+      "block_ci": [
+       0.057403824521934745,
+       0.6891818797986644
+      ],
+      "reasons": [
+       "only 2 residue-pair block(s), A3 requires >= 3"
+      ]
+     }
+    ]
+   },
+   "primary": {
+    "k": 16,
+    "valid": true,
+    "method": "reml",
+    "transform": "fisher_z",
+    "alpha": 0.05,
+    "per_domain": [
+     {
+      "label": "2AMI",
+      "effect": 0.2293243258258425,
+      "z": 0.2334761699176272,
+      "se_z": 0.0996472429236693,
+      "weight": 0.09059322655628563
+     },
+     {
+      "label": "2K28",
+      "effect": 0.6385070945232724,
+      "z": 0.7556491909248052,
+      "se_z": 0.2705989318460285,
+      "weight": 0.0389160655638969
+     },
+     {
+      "label": "1UFM",
+      "effect": 0.41572728585873175,
+      "z": 0.4425154054371739,
+      "se_z": 0.20080587105966646,
+      "weight": 0.05531889060990548
+     },
+     {
+      "label": "2LO1",
+      "effect": 0.06070111890132112,
+      "z": 0.06077583779470161,
+      "se_z": 0.22649907246331807,
+      "weight": 0.048497692094396166
+     },
+     {
+      "label": "2M0Y",
+      "effect": -0.32934010377893086,
+      "z": -0.34208789405571666,
+      "se_z": 0.23956180037360558,
+      "weight": 0.04539381646630852
+     },
+     {
+      "label": "2LHR",
+      "effect": 0.573905043389371,
+      "z": 0.6533264373351572,
+      "se_z": 0.15759601407984558,
+      "weight": 0.06901039247715188
+     },
+     {
+      "label": "6ACV",
+      "effect": 0.5564310714563494,
+      "z": 0.6276487477092267,
+      "se_z": 0.13927685040090373,
+      "weight": 0.07557947190201976
+     },
+     {
+      "label": "2BTT",
+      "effect": 0.6513019033544817,
+      "z": 0.7775563964357151,
+      "se_z": 0.18630190891335635,
+      "weight": 0.059606291972321465
+     },
+     {
+      "label": "2L9R",
+      "effect": 0.38109178990877673,
+      "z": 0.4013363215937391,
+      "se_z": 0.15859647987334774,
+      "weight": 0.06866325404652301
+     },
+     {
+      "label": "1V1C",
+      "effect": 0.4139312659029544,
+      "z": 0.44034607960434025,
+      "se_z": 0.16946267560889036,
+      "weight": 0.06497990274992756
+     },
+     {
+      "label": "2L7M",
+      "effect": 0.4698683318703541,
+      "z": 0.5099013497395913,
+      "se_z": 0.07245121102765313,
+      "weight": 0.10045763898718953
+     },
+     {
+      "label": "2MXD",
+      "effect": 0.5454176157512861,
+      "z": 0.6118351467996593,
+      "se_z": 0.10904111922302481,
+      "weight": 0.08701440561678432
+     },
+     {
+      "label": "1UZC",
+      "effect": 0.6894441049344991,
+      "z": 0.8468954601645757,
+      "se_z": 0.29606968482011864,
+      "weight": 0.03443656393216141
+     },
+     {
+      "label": "1PV0",
+      "effect": 0.6326248069422994,
+      "z": 0.7457803297015205,
+      "se_z": 0.2640489675192548,
+      "weight": 0.04018430786569689
+     },
+     {
+      "label": "2KVT",
+      "effect": 0.6341403793375482,
+      "z": 0.7483112367362179,
+      "se_z": 0.17058443963469008,
+      "weight": 0.0646090317209526
+     },
+     {
+      "label": "2JVD",
+      "effect": 0.6645296058845097,
+      "z": 0.8008820675296737,
+      "se_z": 0.19588067737839776,
+      "weight": 0.05673904743847881
+     }
+    ],
+    "z_mean": 0.5148819021121993,
+    "se_z_mean": 0.06571204633713922,
+    "ci95": [
+     0.3635432855464216,
+     0.666220518677977
+    ],
+    "ci95_kind": "Hartung-Knapp-Sidik-Jonkman, t on k-1 df (primary)",
+    "ci95_normal": [
+     0.38608865794097924,
+     0.6436751462834194
+    ],
+    "ci95_dl": [
+     0.3901934149100549,
+     0.6389890521152205
+    ],
+    "tau2": 0.037734840730890784,
+    "tau2_ci95": [
+     0.0098182289350815,
+     0.18991361615925134
+    ],
+    "tau2_dl": 0.03349878589293154,
+    "tau2_reml": 0.037734840730890784,
+    "reml_converged": true,
+    "tau": 0.1942545771169647,
+    "q": 36.545204152673165,
+    "q_df": 15,
+    "q_pvalue": 0.0014740436118183596,
+    "i2": 0.5895494265859014,
+    "pi95": [
+     0.07505463320454708,
+     0.9547091710198515
+    ],
+    "pi95_kind": "Higgins-Thompson-Spiegelhalter, t on k-2 df",
+    "t_multiplier_pi": 2.1447866879169273,
+    "rho_mean": 0.47374020358664554,
+    "rho_mean_kind": "tanh of the pooled z: the MEDIAN pooled correlation, not a mean",
+    "ci95_rho": [
+     0.348331230697557,
+     0.5824882486565015
+    ],
+    "pi95_rho": [
+     0.07491401750678593,
+     0.7419075750158299
+    ],
+    "ci95_excludes_zero": true,
+    "pi95_lower_positive": true,
+    "generalizable": true,
+    "decision_rule": "pre-registered: generalizable iff the pooled mean's 95% interval excludes zero AND the 95% prediction interval's lower bound is above zero. A positive mean with a prediction interval spanning zero means 'holds on average over these domains, cannot be relied on for the next one'.",
+    "se_source": "block_bootstrap",
+    "effect_field": "rho"
+   },
+   "sensitivities": {
+    "dl_instead_of_reml": {
+     "k": 16,
+     "valid": true,
+     "method": "dl",
+     "transform": "fisher_z",
+     "alpha": 0.05,
+     "per_domain": [
+      {
+       "label": "2AMI",
+       "effect": 0.2293243258258425,
+       "z": 0.2334761699176272,
+       "se_z": 0.0996472429236693,
+       "weight": 0.09275897246607097
+      },
+      {
+       "label": "2K28",
+       "effect": 0.6385070945232724,
+       "z": 0.7556491909248052,
+       "se_z": 0.2705989318460285,
+       "weight": 0.037746186505441724
+      },
+      {
+       "label": "1UFM",
+       "effect": 0.41572728585873175,
+       "z": 0.4425154054371739,
+       "se_z": 0.20080587105966646,
+       "weight": 0.054568851421697526
+      },
+      {
+       "label": "2LO1",
+       "effect": 0.06070111890132112,
+       "z": 0.06077583779470161,
+       "se_z": 0.22649907246331807,
+       "weight": 0.0475040176852033
+      },
+      {
+       "label": "2M0Y",
+       "effect": -0.32934010377893086,
+       "z": -0.34208789405571666,
+       "se_z": 0.23956180037360558,
+       "weight": 0.044322039103879614
+      },
+      {
+       "label": "2LHR",
+       "effect": 0.573905043389371,
+       "z": 0.6533264373351572,
+       "se_z": 0.15759601407984558,
+       "weight": 0.06905545477121032
+      },
+      {
+       "label": "6ACV",
+       "effect": 0.5564310714563494,
+       "z": 0.6276487477092267,
+       "se_z": 0.13927685040090373,
+       "weight": 0.07615522860437689
+      },
+      {
+       "label": "2BTT",
+       "effect": 0.6513019033544817,
+       "z": 0.7775563964357151,
+       "se_z": 0.18630190891335635,
+       "weight": 0.059060784013129745
+      },
+      {
+       "label": "2L9R",
+       "effect": 0.38109178990877673,
+       "z": 0.4013363215937391,
+       "se_z": 0.15859647987334774,
+       "weight": 0.06868300157197865
+      },
+      {
+       "label": "1V1C",
+       "effect": 0.4139312659029544,
+       "z": 0.44034607960434025,
+       "se_z": 0.16946267560889036,
+       "weight": 0.06474773474956437
+      },
+      {
+       "label": "2L7M",
+       "effect": 0.4698683318703541,
+       "z": 0.5099013497395913,
+       "se_z": 0.07245121102765313,
+       "weight": 0.10396339694491218
+      },
+      {
+       "label": "2MXD",
+       "effect": 0.5454176157512861,
+       "z": 0.6118351467996593,
+       "se_z": 0.10904111922302481,
+       "weight": 0.08875260519702928
+      },
+      {
+       "label": "1UZC",
+       "effect": 0.6894441049344991,
+       "z": 0.8468954601645757,
+       "se_z": 0.29606968482011864,
+       "weight": 0.03324943445217912
+      },
+      {
+       "label": "1PV0",
+       "effect": 0.6326248069422994,
+       "z": 0.7457803297015205,
+       "se_z": 0.2640489675192548,
+       "weight": 0.03902678598276189
+      },
+      {
+       "label": "2KVT",
+       "effect": 0.6341403793375482,
+       "z": 0.7483112367362179,
+       "se_z": 0.17058443963469008,
+       "weight": 0.06435318129006443
+      },
+      {
+       "label": "2JVD",
+       "effect": 0.6645296058845097,
+       "z": 0.8008820675296737,
+       "se_z": 0.19588067737839776,
+       "weight": 0.0560523252405
+      }
+     ],
+     "z_mean": 0.5145912335126377,
+     "se_z_mean": 0.0634694410631098,
+     "ci95": [
+      0.36442701709875497,
+      0.6647554499265205
+     ],
+     "ci95_kind": "Hartung-Knapp-Sidik-Jonkman, t on k-1 df (primary)",
+     "ci95_normal": [
+      0.3901934149100549,
+      0.6389890521152205
+     ],
+     "ci95_dl": [
+      0.3901934149100549,
+      0.6389890521152205
+     ],
+     "tau2": 0.03349878589293154,
+     "tau2_ci95": [
+      0.0098182289350815,
+      0.18991361615925134
+     ],
+     "tau2_dl": 0.03349878589293154,
+     "tau2_reml": 0.037734840730890784,
+     "reml_converged": true,
+     "tau": 0.18302673545941733,
+     "q": 36.545204152673165,
+     "q_df": 15,
+     "q_pvalue": 0.0014740436118183596,
+     "i2": 0.5895494265859014,
+     "pi95": [
+      0.09910472051535335,
+      0.930077746509922
+     ],
+     "pi95_kind": "Higgins-Thompson-Spiegelhalter, t on k-2 df",
+     "t_multiplier_pi": 2.1447866879169273,
+     "rho_mean": 0.4735147386365902,
+     "rho_mean_kind": "tanh of the pooled z: the MEDIAN pooled correlation, not a mean",
+     "ci95_rho": [
+      0.34910749583379386,
+      0.5815194407587527
+     ],
+     "pi95_rho": [
+      0.09878152972326792,
+      0.7306301419913364
+     ],
+     "ci95_excludes_zero": true,
+     "pi95_lower_positive": true,
+     "generalizable": true,
+     "decision_rule": "pre-registered: generalizable iff the pooled mean's 95% interval excludes zero AND the 95% prediction interval's lower bound is above zero. A positive mean with a prediction interval spanning zero means 'holds on average over these domains, cannot be relied on for the next one'.",
+     "se_source": "block_bootstrap",
+     "effect_field": "rho"
+    },
+    "mean_of_5_draws_effect": {
+     "k": 16,
+     "valid": true,
+     "method": "reml",
+     "transform": "fisher_z",
+     "alpha": 0.05,
+     "per_domain": [
+      {
+       "label": "2AMI",
+       "effect": 0.22677229746997185,
+       "z": 0.2307841378742879,
+       "se_z": 0.0996472429236693,
+       "weight": 0.0897606878651907
+      },
+      {
+       "label": "2K28",
+       "effect": 0.6528476983077589,
+       "z": 0.7802456818056063,
+       "se_z": 0.2705989318460285,
+       "weight": 0.039381569604621254
+      },
+      {
+       "label": "1UFM",
+       "effect": 0.44929965888509865,
+       "z": 0.48382245458718004,
+       "se_z": 0.20080587105966646,
+       "weight": 0.055603830024375515
+      },
+      {
+       "label": "2LO1",
+       "effect": 0.0010040111556795074,
+       "z": 0.0010040114930403112,
+       "se_z": 0.22649907246331807,
+       "weight": 0.0488843171397457
+      },
+      {
+       "label": "2M0Y",
+       "effect": -0.2921459127323637,
+       "z": -0.3009108162465512,
+       "se_z": 0.23956180037360558,
+       "weight": 0.04581420906562655
+      },
+      {
+       "label": "2LHR",
+       "effect": 0.5713854598384426,
+       "z": 0.6495774802272838,
+       "se_z": 0.15759601407984558,
+       "weight": 0.0689783428037629
+      },
+      {
+       "label": "6ACV",
+       "effect": 0.5382637584862053,
+       "z": 0.6017079037939013,
+       "se_z": 0.13927685040090373,
+       "weight": 0.07534242674520161
+      },
+      {
+       "label": "2BTT",
+       "effect": 0.6553619484660941,
+       "z": 0.7846401117772631,
+       "se_z": 0.18630190891335635,
+       "weight": 0.05980810069237985
+      },
+      {
+       "label": "2L9R",
+       "effect": 0.40295781064234043,
+       "z": 0.42717511449792367,
+       "se_z": 0.15859647987334774,
+       "weight": 0.06864108802806275
+      },
+      {
+       "label": "1V1C",
+       "effect": 0.39361015122390247,
+       "z": 0.41606489810095837,
+       "se_z": 0.16946267560889036,
+       "weight": 0.0650567136920226
+      },
+      {
+       "label": "2L7M",
+       "effect": 0.49011211235680396,
+       "z": 0.5362078829496688,
+       "se_z": 0.07245121102765313,
+       "weight": 0.09913890283644854
+      },
+      {
+       "label": "2MXD",
+       "effect": 0.5711672351915021,
+       "z": 0.6492535333559147,
+       "se_z": 0.10904111922302481,
+       "weight": 0.08633973308201075
+      },
+      {
+       "label": "1UZC",
+       "effect": 0.6864014044600495,
+       "z": 0.8411191906018887,
+       "se_z": 0.29606968482011864,
+       "weight": 0.03491309121294705
+      },
+      {
+       "label": "1PV0",
+       "effect": 0.6099401104456716,
+       "z": 0.7088259842558773,
+       "se_z": 0.2640489675192548,
+       "weight": 0.040643688677238436
+      },
+      {
+       "label": "2KVT",
+       "effect": 0.6365977399748886,
+       "z": 0.7524322210555635,
+       "se_z": 0.17058443963469008,
+       "weight": 0.06469521040811416
+      },
+      {
+       "label": "2JVD",
+       "effect": 0.6789319881332014,
+       "z": 0.8271300866146939,
+       "se_z": 0.19588067737839776,
+       "weight": 0.05699808812225165
+      }
+     ],
+     "z_mean": 0.5212808457213657,
+     "se_z_mean": 0.06664173629586037,
+     "ci95": [
+      0.36874563544187045,
+      0.6738160560008609
+     ],
+     "ci95_kind": "Hartung-Knapp-Sidik-Jonkman, t on k-1 df (primary)",
+     "ci95_normal": [
+      0.3906654427142636,
+      0.6518962487284677
+     ],
+     "ci95_dl": [
+      0.39506644200496077,
+      0.6471743512535715
+     ],
+     "tau2": 0.039547777498877036,
+     "tau2_ci95": [
+      0.010566809323554898,
+      0.1908604969360781
+     ],
+     "tau2_dl": 0.03507196022146488,
+     "tau2_reml": 0.039547777498877036,
+     "reml_converged": true,
+     "tau": 0.19886623016207913,
+     "q": 37.55701282491365,
+     "q_df": 15,
+     "q_pvalue": 0.0010486762592659563,
+     "i2": 0.6006072136267007,
+     "pi95": [
+      0.07144335377156441,
+      0.971118337671167
+     ],
+     "pi95_kind": "Higgins-Thompson-Spiegelhalter, t on k-2 df",
+     "t_multiplier_pi": 2.1447866879169273,
+     "rho_mean": 0.47868796732192403,
+     "rho_mean_kind": "tanh of the pooled z: the MEDIAN pooled correlation, not a mean",
+     "ci95_rho": [
+      0.35289404568150257,
+      0.5874844757335751
+     ],
+     "pi95_rho": [
+      0.07132204883110642,
+      0.7491953200411721
+     ],
+     "ci95_excludes_zero": true,
+     "pi95_lower_positive": true,
+     "generalizable": true,
+     "decision_rule": "pre-registered: generalizable iff the pooled mean's 95% interval excludes zero AND the 95% prediction interval's lower bound is above zero. A positive mean with a prediction interval spanning zero means 'holds on average over these domains, cannot be relied on for the next one'.",
+     "se_source": "block_bootstrap",
+     "effect_field": "rho_mean_of_draws"
+    },
+    "all_domains_individual_double_se": {
+     "k": 32,
+     "valid": true,
+     "method": "reml",
+     "transform": "fisher_z",
+     "alpha": 0.05,
+     "per_domain": [
+      {
+       "label": "2KRU",
+       "effect": 0.7226711407904531,
+       "z": 0.9132136673169767,
+       "se_z": 0.06126522551523252,
+       "weight": 0.031257775410528696
+      },
+      {
+       "label": "2AMI",
+       "effect": 0.2293243258258425,
+       "z": 0.2334761699176272,
+       "se_z": 0.06363670576736824,
+       "weight": 0.031165360533806814
+      },
+      {
+       "label": "1O6X",
+       "effect": 0.21416282403137812,
+       "z": 0.21753023442469951,
+       "se_z": 0.056539493090158544,
+       "weight": 0.03143296091722758
+      },
+      {
+       "label": "2K28",
+       "effect": 0.6385070945232724,
+       "z": 0.7556491909248052,
+       "se_z": 0.06351127272100818,
+       "weight": 0.031170322546626928
+      },
+      {
+       "label": "1UFM",
+       "effect": 0.41572728585873175,
+       "z": 0.4425154054371739,
+       "se_z": 0.056106462811623896,
+       "weight": 0.03144840424096104
+      },
+      {
+       "label": "2MYX",
+       "effect": 0.33111034567050746,
+       "z": 0.34407480699089743,
+       "se_z": 0.06226806669159118,
+       "weight": 0.031219057044462418
+      },
+      {
+       "label": "2LO1",
+       "effect": 0.06070111890132112,
+       "z": 0.06077583779470161,
+       "se_z": 0.06400092250710337,
+       "weight": 0.03115090598745272
+      },
+      {
+       "label": "2M0Y",
+       "effect": -0.32934010377893086,
+       "z": -0.34208789405571666,
+       "se_z": 0.06266143441083262,
+       "weight": 0.031203724545615763
+      },
+      {
+       "label": "2D1U",
+       "effect": 0.25374948610540116,
+       "z": 0.25941628802374356,
+       "se_z": 0.060864115292684484,
+       "weight": 0.03127311225148948
+      },
+      {
+       "label": "2LHR",
+       "effect": 0.573905043389371,
+       "z": 0.6533264373351572,
+       "se_z": 0.06403213747772604,
+       "weight": 0.03114966395740013
+      },
+      {
+       "label": "1K1V",
+       "effect": 0.7092963255147279,
+       "z": 0.8857663058224804,
+       "se_z": 0.06887794994851802,
+       "weight": 0.030950792395069888
+      },
+      {
+       "label": "6ACV",
+       "effect": 0.5564310714563494,
+       "z": 0.6276487477092267,
+       "se_z": 0.06413934229772693,
+       "weight": 0.03114539446826687
+      },
+      {
+       "label": "2BTT",
+       "effect": 0.6513019033544817,
+       "z": 0.7775563964357151,
+       "se_z": 0.05880503787539419,
+       "weight": 0.03135048593530503
+      },
+      {
+       "label": "2L9R",
+       "effect": 0.38109178990877673,
+       "z": 0.4013363215937391,
+       "se_z": 0.06028064021977013,
+       "weight": 0.031295268677833714
+      },
+      {
+       "label": "1WCL",
+       "effect": 0.18307536750408338,
+       "z": 0.1851628646129697,
+       "se_z": 0.06110187522309193,
+       "weight": 0.03126403161067373
+      },
+      {
+       "label": "2MI6",
+       "effect": 0.6868960766230735,
+       "z": 0.8420551595857637,
+       "se_z": 0.0753419658698754,
+       "weight": 0.030667392762225312
+      },
+      {
+       "label": "1V1C",
+       "effect": 0.4139312659029544,
+       "z": 0.44034607960434025,
+       "se_z": 0.05891032445709127,
+       "weight": 0.031346585045503535
+      },
+      {
+       "label": "1W4G",
+       "effect": 0.2547157190635451,
+       "z": 0.2604492882440615,
+       "se_z": 0.05915233995856406,
+       "weight": 0.03133759556342396
+      },
+      {
+       "label": "2L7M",
+       "effect": 0.4698683318703541,
+       "z": 0.5099013497395913,
+       "se_z": 0.05987753687122164,
+       "weight": 0.03131046928721469
+      },
+      {
+       "label": "2MXD",
+       "effect": 0.5454176157512861,
+       "z": 0.6118351467996593,
+       "se_z": 0.0577499542759008,
+       "weight": 0.03138924433970903
+      },
+      {
+       "label": "1UZC",
+       "effect": 0.6894441049344991,
+       "z": 0.8468954601645757,
+       "se_z": 0.06609147848433813,
+       "weight": 0.03106661108871055
+      },
+      {
+       "label": "1PSE",
+       "effect": -0.09085567617417971,
+       "z": -0.09110691880293857,
+       "se_z": 0.06142845561480061,
+       "weight": 0.03125150963964312
+      },
+      {
+       "label": "2KWH",
+       "effect": 0.39651418349092765,
+       "z": 0.41950600179227654,
+       "se_z": 0.06358664099585809,
+       "weight": 0.031167342033353817
+      },
+      {
+       "label": "2LCL",
+       "effect": 0.08924588050978344,
+       "z": 0.0894839619882236,
+       "se_z": 0.0609199545381197,
+       "weight": 0.031270982319910184
+      },
+      {
+       "label": "1GYZ",
+       "effect": 0.466515850176113,
+       "z": 0.5056076680104975,
+       "se_z": 0.06037820578892945,
+       "weight": 0.03129157648072079
+      },
+      {
+       "label": "1PV0",
+       "effect": 0.6326248069422994,
+       "z": 0.7457803297015205,
+       "se_z": 0.06275215937825895,
+       "weight": 0.031200176755460107
+      },
+      {
+       "label": "5UBS",
+       "effect": 0.2770515227946977,
+       "z": 0.28448562242757935,
+       "se_z": 0.05918514889778391,
+       "weight": 0.03133637446137946
+      },
+      {
+       "label": "2N88",
+       "effect": 0.2677069745219391,
+       "z": 0.2743921368766358,
+       "se_z": 0.05787372448287406,
+       "weight": 0.03138472905494306
+      },
+      {
+       "label": "1E0L",
+       "effect": 0.11755819509105657,
+       "z": 0.1181042790444,
+       "se_z": 0.054248294190218614,
+       "weight": 0.03151349124990957
+      },
+      {
+       "label": "2WQG",
+       "effect": 0.6891818797986644,
+       "z": 0.8463958386558043,
+       "se_z": 0.052560318029458,
+       "weight": 0.03157093987142859
+      },
+      {
+       "label": "2KVT",
+       "effect": 0.6341403793375482,
+       "z": 0.7483112367362179,
+       "se_z": 0.06788051042035982,
+       "weight": 0.030992700205053608
+      },
+      {
+       "label": "2JVD",
+       "effect": 0.6645296058845097,
+       "z": 0.8008820675296737,
+       "se_z": 0.05676105345805166,
+       "weight": 0.031425019318689774
+      }
+     ],
+     "z_mean": 0.4579573047465804,
+     "se_z_mean": 0.05587769717524767,
+     "ci95": [
+      0.34392748598497225,
+      0.5719871235081886
+     ],
+     "ci95_kind": "Hartung-Knapp-Sidik-Jonkman, t on k-1 df (primary)",
+     "ci95_normal": [
+      0.34843903074405946,
+      0.5674755787491014
+     ],
+     "ci95_dl": [
+      0.34978744716183985,
+      0.5661053104720618
+     ],
+     "tau2": 0.09613586370606703,
+     "tau2_ci95": [
+      0.06047338798685188,
+      0.17311871932501907
+     ],
+     "tau2_dl": 0.09367106093662965,
+     "tau2_reml": 0.09613586370606703,
+     "reml_converged": true,
+     "tau": 0.31005783929142483,
+     "q": 813.6059385051846,
+     "q_df": 31,
+     "q_pvalue": 4.515139522295157e-151,
+     "i2": 0.9618980165546045,
+     "pi95": [
+      -0.185466072104086,
+      1.101380681597247
+     ],
+     "pi95_kind": "Higgins-Thompson-Spiegelhalter, t on k-2 df",
+     "t_multiplier_pi": 2.0422724563012373,
+     "rho_mean": 0.4284178968597616,
+     "rho_mean_kind": "tanh of the pooled z: the MEDIAN pooled correlation, not a mean",
+     "ci95_rho": [
+      0.3309791696669819,
+      0.516817136193002
+     ],
+     "pi95_rho": [
+      -0.18336839623902534,
+      0.8009944165654573
+     ],
+     "ci95_excludes_zero": true,
+     "pi95_lower_positive": false,
+     "generalizable": false,
+     "decision_rule": "pre-registered: generalizable iff the pooled mean's 95% interval excludes zero AND the 95% prediction interval's lower bound is above zero. A positive mean with a prediction interval spanning zero means 'holds on average over these domains, cannot be relied on for the next one'.",
+     "se_source": "individual_double",
+     "effect_field": "rho"
+    },
+    "all_domains_textbook_se": {
+     "k": 32,
+     "valid": true,
+     "method": "reml",
+     "transform": "fisher_z",
+     "alpha": 0.05,
+     "per_domain": [
+      {
+       "label": "2KRU",
+       "effect": 0.7226711407904531,
+       "z": 0.9132136673169767,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "2AMI",
+       "effect": 0.2293243258258425,
+       "z": 0.2334761699176272,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "1O6X",
+       "effect": 0.21416282403137812,
+       "z": 0.21753023442469951,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "2K28",
+       "effect": 0.6385070945232724,
+       "z": 0.7556491909248052,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "1UFM",
+       "effect": 0.41572728585873175,
+       "z": 0.4425154054371739,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "2MYX",
+       "effect": 0.33111034567050746,
+       "z": 0.34407480699089743,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "2LO1",
+       "effect": 0.06070111890132112,
+       "z": 0.06077583779470161,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "2M0Y",
+       "effect": -0.32934010377893086,
+       "z": -0.34208789405571666,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "2D1U",
+       "effect": 0.25374948610540116,
+       "z": 0.25941628802374356,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "2LHR",
+       "effect": 0.573905043389371,
+       "z": 0.6533264373351572,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "1K1V",
+       "effect": 0.7092963255147279,
+       "z": 0.8857663058224804,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "6ACV",
+       "effect": 0.5564310714563494,
+       "z": 0.6276487477092267,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "2BTT",
+       "effect": 0.6513019033544817,
+       "z": 0.7775563964357151,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "2L9R",
+       "effect": 0.38109178990877673,
+       "z": 0.4013363215937391,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "1WCL",
+       "effect": 0.18307536750408338,
+       "z": 0.1851628646129697,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "2MI6",
+       "effect": 0.6868960766230735,
+       "z": 0.8420551595857637,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "1V1C",
+       "effect": 0.4139312659029544,
+       "z": 0.44034607960434025,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "1W4G",
+       "effect": 0.2547157190635451,
+       "z": 0.2604492882440615,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "2L7M",
+       "effect": 0.4698683318703541,
+       "z": 0.5099013497395913,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "2MXD",
+       "effect": 0.5454176157512861,
+       "z": 0.6118351467996593,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "1UZC",
+       "effect": 0.6894441049344991,
+       "z": 0.8468954601645757,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "1PSE",
+       "effect": -0.09085567617417971,
+       "z": -0.09110691880293857,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "2KWH",
+       "effect": 0.39651418349092765,
+       "z": 0.41950600179227654,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "2LCL",
+       "effect": 0.08924588050978344,
+       "z": 0.0894839619882236,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "1GYZ",
+       "effect": 0.466515850176113,
+       "z": 0.5056076680104975,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "1PV0",
+       "effect": 0.6326248069422994,
+       "z": 0.7457803297015205,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "5UBS",
+       "effect": 0.2770515227946977,
+       "z": 0.28448562242757935,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "2N88",
+       "effect": 0.2677069745219391,
+       "z": 0.2743921368766358,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "1E0L",
+       "effect": 0.11755819509105657,
+       "z": 0.1181042790444,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "2WQG",
+       "effect": 0.6891818797986644,
+       "z": 0.8463958386558043,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "2KVT",
+       "effect": 0.6341403793375482,
+       "z": 0.7483112367362179,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      },
+      {
+       "label": "2JVD",
+       "effect": 0.6645296058845097,
+       "z": 0.8008820675296737,
+       "se_z": 0.061507438437679904,
+       "weight": 0.03125
+      }
+     ],
+     "z_mean": 0.45839642151194,
+     "se_z_mean": 0.055943914887803176,
+     "ci95": [
+      0.3442980548542092,
+      0.5724947881696708
+     ],
+     "ci95_kind": "Hartung-Knapp-Sidik-Jonkman, t on k-1 df (primary)",
+     "ci95_normal": [
+      0.3487483631776716,
+      0.5680444798462083
+     ],
+     "ci95_dl": [
+      0.3487483631776716,
+      0.5680444798462083
+     ],
+     "tau2": 0.09636792663199553,
+     "tau2_ci95": [
+      0.06058677503318271,
+      0.17323548579649603
+     ],
+     "tau2_dl": 0.09636792663199552,
+     "tau2_reml": 0.09636792663199553,
+     "reml_converged": true,
+     "tau": 0.3104318389469668,
+     "q": 820.6577968145094,
+     "q_df": 31,
+     "q_pvalue": 1.5051793922868966e-152,
+     "i2": 0.9622254243847672,
+     "pi95": [
+      -0.1858026403496264,
+      1.1025954833735063
+     ],
+     "pi95_kind": "Higgins-Thompson-Spiegelhalter, t on k-2 df",
+     "t_multiplier_pi": 2.0422724563012373,
+     "rho_mean": 0.4287763498449867,
+     "rho_mean_kind": "tanh of the pooled z: the MEDIAN pooled correlation, not a mean",
+     "ci95_rho": [
+      0.3313091032685531,
+      0.5171891060220333
+     ],
+     "pi95_rho": [
+      -0.18369362764014407,
+      0.8014293877108225
+     ],
+     "ci95_excludes_zero": true,
+     "pi95_lower_positive": false,
+     "generalizable": false,
+     "decision_rule": "pre-registered: generalizable iff the pooled mean's 95% interval excludes zero AND the 95% prediction interval's lower bound is above zero. A positive mean with a prediction interval spanning zero means 'holds on average over these domains, cannot be relied on for the next one'.",
+     "se_source": "textbook_n",
+     "effect_field": "rho",
+     "warning": "z_se_from_n assumes independent doubles. Declared sensitivity only -- it misbooks within-domain dependence as between-domain heterogeneity, corrupting tau^2 and I^2."
+    }
+   },
+   "sign_test": {
+    "k_clusters": 32,
+    "n_units": 103,
+    "valid": true,
+    "alternative": "two-sided",
+    "per_cluster": [
+     {
+      "cluster": "2KRU",
+      "n_units": 2,
+      "mean": 0.4244192704551668,
+      "median": 0.4244192704551668,
+      "n_positive": 2,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "2AMI",
+      "n_units": 3,
+      "mean": 0.22210333206220947,
+      "median": 0.10877126985272143,
+      "n_positive": 3,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "1O6X",
+      "n_units": 2,
+      "mean": 0.2149460587487238,
+      "median": 0.2149460587487238,
+      "n_positive": 2,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "2K28",
+      "n_units": 5,
+      "mean": 0.18260876508140095,
+      "median": 0.17066130800146148,
+      "n_positive": 3,
+      "n_zero": 0,
+      "fraction_positive": 0.6,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "1UFM",
+      "n_units": 6,
+      "mean": 0.3958575448796395,
+      "median": 0.395868476339601,
+      "n_positive": 6,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "2MYX",
+      "n_units": 2,
+      "mean": 0.4857818328070536,
+      "median": 0.4857818328070536,
+      "n_positive": 2,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "2LO1",
+      "n_units": 3,
+      "mean": 0.3055114931319854,
+      "median": 0.4137466307277628,
+      "n_positive": 2,
+      "n_zero": 0,
+      "fraction_positive": 0.6666666666666666,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "2M0Y",
+      "n_units": 5,
+      "mean": 0.008586455908463603,
+      "median": -0.12526315789473683,
+      "n_positive": 2,
+      "n_zero": 0,
+      "fraction_positive": 0.4,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "2D1U",
+      "n_units": 2,
+      "mean": 0.23848312257883897,
+      "median": 0.23848312257883897,
+      "n_positive": 2,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "2LHR",
+      "n_units": 3,
+      "mean": 0.4318922819074891,
+      "median": 0.4227845373146026,
+      "n_positive": 3,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "1K1V",
+      "n_units": 2,
+      "mean": 0.3534788212809459,
+      "median": 0.3534788212809459,
+      "n_positive": 2,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "6ACV",
+      "n_units": 3,
+      "mean": 0.3455418888318354,
+      "median": 0.38838004101162,
+      "n_positive": 3,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "2BTT",
+      "n_units": 8,
+      "mean": 0.34740082841154774,
+      "median": 0.31575582040698313,
+      "n_positive": 8,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "2L9R",
+      "n_units": 4,
+      "mean": 0.12324227347638567,
+      "median": 0.0028191991734995564,
+      "n_positive": 2,
+      "n_zero": 0,
+      "fraction_positive": 0.5,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "1WCL",
+      "n_units": 2,
+      "mean": 0.28591493992594297,
+      "median": 0.28591493992594297,
+      "n_positive": 1,
+      "n_zero": 0,
+      "fraction_positive": 0.5,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "2MI6",
+      "n_units": 1,
+      "mean": 0.6868960766230735,
+      "median": 0.6868960766230735,
+      "n_positive": 1,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": true
+     },
+     {
+      "cluster": "1V1C",
+      "n_units": 6,
+      "mean": 0.20817463948078954,
+      "median": 0.1819873955725646,
+      "n_positive": 5,
+      "n_zero": 0,
+      "fraction_positive": 0.8333333333333334,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "1W4G",
+      "n_units": 2,
+      "mean": 0.13932816958192812,
+      "median": 0.13932816958192812,
+      "n_positive": 2,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "2L7M",
+      "n_units": 3,
+      "mean": 0.38006886783207633,
+      "median": 0.34703552708211993,
+      "n_positive": 3,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "2MXD",
+      "n_units": 10,
+      "mean": 0.16724151510335414,
+      "median": 0.14390396444006737,
+      "n_positive": 8,
+      "n_zero": 0,
+      "fraction_positive": 0.8,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "1UZC",
+      "n_units": 3,
+      "mean": 0.22164014217195926,
+      "median": 0.4045732037712676,
+      "n_positive": 2,
+      "n_zero": 0,
+      "fraction_positive": 0.6666666666666666,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "1PSE",
+      "n_units": 1,
+      "mean": -0.09085567617417971,
+      "median": -0.09085567617417971,
+      "n_positive": 0,
+      "n_zero": 0,
+      "fraction_positive": 0.0,
+      "single_unit_cluster": true
+     },
+     {
+      "cluster": "2KWH",
+      "n_units": 1,
+      "mean": 0.39651418349092765,
+      "median": 0.39651418349092765,
+      "n_positive": 1,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": true
+     },
+     {
+      "cluster": "2LCL",
+      "n_units": 1,
+      "mean": 0.08924588050978344,
+      "median": 0.08924588050978344,
+      "n_positive": 1,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": true
+     },
+     {
+      "cluster": "1GYZ",
+      "n_units": 1,
+      "mean": 0.466515850176113,
+      "median": 0.466515850176113,
+      "n_positive": 1,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": true
+     },
+     {
+      "cluster": "1PV0",
+      "n_units": 6,
+      "mean": 0.258830962650975,
+      "median": 0.3177031581863515,
+      "n_positive": 4,
+      "n_zero": 0,
+      "fraction_positive": 0.6666666666666666,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "5UBS",
+      "n_units": 2,
+      "mean": 0.38516936377189614,
+      "median": 0.38516936377189614,
+      "n_positive": 2,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "2N88",
+      "n_units": 2,
+      "mean": 0.07250873388518062,
+      "median": 0.07250873388518062,
+      "n_positive": 1,
+      "n_zero": 0,
+      "fraction_positive": 0.5,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "1E0L",
+      "n_units": 2,
+      "mean": 0.34237159075371926,
+      "median": 0.34237159075371926,
+      "n_positive": 2,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "2WQG",
+      "n_units": 2,
+      "mean": 0.23485869349050126,
+      "median": 0.23485869349050126,
+      "n_positive": 2,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "2KVT",
+      "n_units": 3,
+      "mean": 0.6024103826232831,
+      "median": 0.5654382874949193,
+      "n_positive": 3,
+      "n_zero": 0,
+      "fraction_positive": 1.0,
+      "single_unit_cluster": false
+     },
+     {
+      "cluster": "2JVD",
+      "n_units": 5,
+      "mean": 0.2698794635982209,
+      "median": 0.3196638655462184,
+      "n_positive": 4,
+      "n_zero": 0,
+      "fraction_positive": 0.8,
+      "single_unit_cluster": false
+     }
+    ],
+    "cluster_weighted_mean": 0.28739274215803845,
+    "unit_weighted_mean": 0.2704610276903723,
+    "weighting": "primary statistic weights each cluster equally (mean of cluster means); unit_weighted_mean pools position pairs instead and is reported as a sensitivity",
+    "p_cluster_signflip": 5e-05,
+    "p_cluster_kind": "cluster-level sign flipping, sampled from 20000 assignments",
+    "exact": false,
+    "n_assignments": 20000,
+    "min_attainable_p": 4.656612873077393e-10,
+    "n_positive": 85,
+    "n_nonzero": 103,
+    "n_zero_excluded_from_signs": 0,
+    "p_naive_sign": 1.3634051463381556e-11,
+    "p_naive_wilcoxon": 1.591386780861291e-13,
+    "p_naive_kind": "unit-level, treats every position pair as independent \u2014 reported to measure the overstatement, not to be used",
+    "median": 0.2780928402832415,
+    "cluster_boot_ci95_fraction_positive": [
+     0.7477433744424036,
+     0.9
+    ],
+    "cluster_boot_ci95_median": [
+     0.21631660973824657,
+     0.3582520573052684
+    ],
+    "design_effect": 0.959966875025509,
+    "effective_n_units": 107.29536891287316,
+    "design_effect_kind": "cluster-bootstrap variance of the unit-weighted mean / the variance an independence assumption gives",
+    "n_boot": 2000,
+    "single_unit_clusters": [
+     "2MI6",
+     "1PSE",
+     "2KWH",
+     "2LCL",
+     "1GYZ"
+    ],
+    "n_domains_contributing": 32,
+    "screen": "none -- amendment A3 screens the meta-analysis only, because it exists to remove degenerate STANDARD ERRORS and this test consumes none."
+   },
+   "descriptive": {
+    "rho_all_domains": [
+     [
+      "1E0L",
+      0.11755819509105657
+     ],
+     [
+      "1GYZ",
+      0.466515850176113
+     ],
+     [
+      "1K1V",
+      0.7092963255147279
+     ],
+     [
+      "1O6X",
+      0.21416282403137812
+     ],
+     [
+      "1PSE",
+      -0.09085567617417971
+     ],
+     [
+      "1PV0",
+      0.6326248069422994
+     ],
+     [
+      "1UFM",
+      0.41572728585873175
+     ],
+     [
+      "1UZC",
+      0.6894441049344991
+     ],
+     [
+      "1V1C",
+      0.4139312659029544
+     ],
+     [
+      "1W4G",
+      0.2547157190635451
+     ],
+     [
+      "1WCL",
+      0.18307536750408338
+     ],
+     [
+      "2AMI",
+      0.2293243258258425
+     ],
+     [
+      "2BTT",
+      0.6513019033544817
+     ],
+     [
+      "2D1U",
+      0.25374948610540116
+     ],
+     [
+      "2JVD",
+      0.6645296058845097
+     ],
+     [
+      "2K28",
+      0.6385070945232724
+     ],
+     [
+      "2KRU",
+      0.7226711407904531
+     ],
+     [
+      "2KVT",
+      0.6341403793375482
+     ],
+     [
+      "2KWH",
+      0.39651418349092765
+     ],
+     [
+      "2L7M",
+      0.4698683318703541
+     ],
+     [
+      "2L9R",
+      0.38109178990877673
+     ],
+     [
+      "2LCL",
+      0.08924588050978344
+     ],
+     [
+      "2LHR",
+      0.573905043389371
+     ],
+     [
+      "2LO1",
+      0.06070111890132112
+     ],
+     [
+      "2M0Y",
+      -0.32934010377893086
+     ],
+     [
+      "2MI6",
+      0.6868960766230735
+     ],
+     [
+      "2MXD",
+      0.5454176157512861
+     ],
+     [
+      "2MYX",
+      0.33111034567050746
+     ],
+     [
+      "2N88",
+      0.2677069745219391
+     ],
+     [
+      "2WQG",
+      0.6891818797986644
+     ],
+     [
+      "5UBS",
+      0.2770515227946977
+     ],
+     [
+      "6ACV",
+      0.5564310714563494
+     ]
+    ],
+    "icc_single_draw_min": 0.8307000287400468,
+    "icc_single_draw_max": 0.9968848736858053
+   }
+  }
+ }
+}

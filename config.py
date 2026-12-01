@@ -102,7 +102,22 @@ PROTEINMPNN_MODEL_NAME = os.getenv("PROTEINMPNN_MODEL_NAME", "v_48_020")
 # 0 as "unset" and randomizes, making scores non-reproducible (mutation_scan.py guards it).
 PROTEINMPNN_SEED = int(os.getenv("PROTEINMPNN_SEED", "37"))
 # Random decoding orders averaged per scan. Higher = less noise, linearly more compute.
+# K=8 is measured, not guessed: swept over K in {2,4,8,16,32} on three domains under protocol
+# v2 (benchmarks/sweep_decoding_orders.py; Process/mutation-scoring-consistency.md section 7).
+# The quantity THIS value governs — the ranked per-sequence score f(mut)-f(WT) — reaches
+# test-retest reliability >=0.98 on all three domains at K=8. The older ">=32" advice was
+# calibrated on the four-term epistasis contrast, which is ~4x noisier and which the pipeline
+# never computes. Noise falls as ~K^-0.5 (plain Monte-Carlo averaging), so K below 8 is
+# predictable but NOT supported by the current two-draw measurement. A fixed K still does not
+# buy a fixed reliability across proteins (ISSUES I-23): measure on the domain you care about.
 PROTEINMPNN_NUM_DECODING_ORDERS = int(os.getenv("PROTEINMPNN_NUM_DECODING_ORDERS", "8"))
+# score_only scoring protocol. "score_only/v2" (default) draws the K decoding orders once
+# and shares them across every sequence in a call, so a score depends only on (backbone,
+# sequence, model, K, seed) — invariant to batch composition, order and chunking.
+# "score_only/v1" is the upstream CLI, whose per-sequence decoding orders depend on the
+# sequence's INDEX in the batch; keep it only to reproduce pre-fix artifacts.
+# See orchestrator/mpnn_score_only.py and Process/mutation-scoring-consistency.md.
+PROTEINMPNN_SCORE_PROTOCOL = os.getenv("PROTEINMPNN_SCORE_PROTOCOL", "score_only/v2")
 
 # Combinatorial / multi-site mutation search (hand-rolled AdaLead over a ProteinMPNN
 # oracle). Cheap tier-2 score_only search loop, budget-capped tier-3 re-fold validation.
