@@ -1338,10 +1338,6 @@ def main() -> None:
         cmd_internal(args)
 
 
-if __name__ == "__main__":
-    main()
-
-
 # ---------------------------------------------------------------------------
 # Row C Study 2 — D-draw stability arm
 # ---------------------------------------------------------------------------
@@ -1916,3 +1912,7 @@ def cmd_study2(args) -> None:
     with open(idx_path, "w") as fh:
         json.dump(index, fh, indent=2)
     print(f"\nwrote {idx_path}")
+
+
+if __name__ == "__main__":
+    main()

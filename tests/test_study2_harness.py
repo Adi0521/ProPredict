@@ -535,3 +535,31 @@ def test_harness_does_not_pool_across_domains(harness):
     a, _ = _analysis(harness)
     forbidden = {"meta_analysis", "pooled", "prediction_interval", "tau2", "clustered_sign_test"}
     assert forbidden.isdisjoint(set(a))
+
+
+# ---------------------------------------------------------------------------
+# The command-line entry point itself
+# ---------------------------------------------------------------------------
+def test_cli_module_executes_top_to_bottom():
+    """Regression: every other test in this file IMPORTS the module, which defines all names
+    regardless of their order. Running it as `__main__` does not -- `main()` executes where it
+    is called, so anything defined below that call site does not exist yet. The Study 2 code
+    was appended after the `if __name__` block and the first real run died with
+    `NameError: STUDY2_PRIMARY_SEED`. This exercises the CLI path, which no mocked test can.
+
+    The flag chosen exits before any scoring, so this needs no weights, GPU or parquet.
+    """
+    import subprocess
+
+    proc = subprocess.run(
+        [sys.executable, "-m", "benchmarks.benchmark_score_only_epistasis", "--arm", "study2", "--draws", "2"],
+        cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    combined = proc.stdout + proc.stderr
+    assert "NameError" not in combined, combined[-2000:]
+    assert "Traceback" not in combined, combined[-2000:]
+    assert proc.returncode == 1
+    assert "--draws must be >= 3" in combined

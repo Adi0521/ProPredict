@@ -1,0 +1,68 @@
+{
+  "4G3O": {
+    "legacy_path": "benchmarks/score_only_epistasis_stability_4G3O_n300_k32_v2.json",
+    "checked": true,
+    "legacy_schema": "rowB-stability-arm/1",
+    "legacy_mpnn_seed_a": 37,
+    "study2_primary_seed": 37,
+    "same_primary_seed": true,
+    "config_fields_differing": {
+      "decoding_orders": {
+        "legacy": 32,
+        "study2": 8
+      }
+    },
+    "n_legacy_pairs": 300,
+    "n_shared_pairs": 300,
+    "max_abs_diff": 0.01595914363861084,
+    "median_abs_diff": 0.001931140199303627,
+    "identical_within_tol": false,
+    "tol": 1e-09,
+    "comparable": false,
+    "note": "configuration differs in decoding_orders; the batches are not the same and the scores are not expected to match"
+  },
+  "3DKM": {
+    "legacy_path": "benchmarks/score_only_epistasis_stability_3DKM_n300_k32_v2.json",
+    "checked": true,
+    "legacy_schema": "rowB-stability-arm/1",
+    "legacy_mpnn_seed_a": 37,
+    "study2_primary_seed": 37,
+    "same_primary_seed": true,
+    "config_fields_differing": {
+      "decoding_orders": {
+        "legacy": 32,
+        "study2": 8
+      }
+    },
+    "n_legacy_pairs": 300,
+    "n_shared_pairs": 300,
+    "max_abs_diff": 0.008310768753290176,
+    "median_abs_diff": 0.0005092211067676544,
+    "identical_within_tol": false,
+    "tol": 1e-09,
+    "comparable": false,
+    "note": "configuration differs in decoding_orders; the batches are not the same and the scores are not expected to match"
+  },
+  "3L1X": {
+    "legacy_path": "benchmarks/score_only_epistasis_stability_3L1X_n300_k32_v2.json",
+    "checked": true,
+    "legacy_schema": "rowB-stability-arm/1",
+    "legacy_mpnn_seed_a": 37,
+    "study2_primary_seed": 37,
+    "same_primary_seed": true,
+    "config_fields_differing": {
+      "decoding_orders": {
+        "legacy": 32,
+        "study2": 8
+      }
+    },
+    "n_legacy_pairs": 300,
+    "n_shared_pairs": 300,
+    "max_abs_diff": 0.013619720935821533,
+    "median_abs_diff": 0.0008433368057012558,
+    "identical_within_tol": false,
+    "tol": 1e-09,
+    "comparable": false,
+    "note": "configuration differs in decoding_orders; the batches are not the same and the scores are not expected to match"
+  }
+}

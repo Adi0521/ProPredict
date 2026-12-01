@@ -36,6 +36,44 @@ is out. The NMR stratum is **32** and 2O2W's exclusion both land exactly as writ
 re-derived candidate PDB codes agree with the inherited `screen_backbones.TSUBOYAMA` list
 exactly, so the pool itself was sound. See `Process/rowC-study2-step0-domain-eligibility.md`.
 
+**A3 — 2026-12-01, after the per-domain correlations were visible: a domain needs 3 residue-pair
+blocks to enter the primary meta-analysis.**
+Study 2's analysis below takes each domain's standard error from its residue-pair **block**
+bootstrap interval via `epistasis_stats.z_se_from_ci`. That bootstrap resamples position-pair
+groups, and the 300 sampled doubles concentrate on very few: **1 to 16 groups** in the X-ray
+stratum, **1 to 13** in solution NMR. A domain with one group has a zero-width interval, hence a
+standard error of zero, which `meta_analyze` refuses outright (weights would be infinite). A
+domain with two has three distinct resamples. Neither is an interval.
+
+**Rule, added here:** a domain enters the primary random-effects meta-analysis only if it has
+**at least 3 residue-pair blocks**. This takes the X-ray stratum from 11 domains to **8** and the
+solution-NMR stratum from 32 to **17**. Excluded domains are reported descriptively with their
+correlations, never dropped silently, and the all-domains fit using the individual-double
+bootstrap for the degenerate ones is carried as a **declared sensitivity**, not as an
+alternative headline.
+
+The threshold is chosen on a stated principle — three is the smallest block count at which
+resampling with replacement yields a non-degenerate distribution — and not on the resulting k.
+An earlier working suggestion of ≥5 was rejected on inspection: it leaves the X-ray stratum at
+**k = 4**, which is below the k < 5 small-sample caveat in `meta_analyze` and one domain away
+from the k = 3 regime whose inestimable τ² is the whole reason Study 2 exists. A rule that
+destroys the estimand cannot be the rule that protects it.
+
+**Disclosure — this choice was not made blind.** The per-domain correlations were already in
+hand when it was made, and its effect on each stratum's median is therefore known:
+
+| stratum | all domains | at ≥3 blocks | excluded |
+|---|--:|--:|--:|
+| X-ray (primary) | +0.272 (k=11) | **+0.265 (k=8)** | +0.304 (k=3) |
+| solution NMR | +0.415 (k=32) | **+0.545 (k=17)** | +0.277 (k=15) |
+
+The primary stratum's headline barely moves (+0.272 → +0.265). The NMR median moves materially,
+so the rank association between block count and correlation was checked directly and is weak and
+not significant in either stratum — Spearman **+0.078 (p = 0.82)** for X-ray, **+0.227
+(p = 0.21)** for NMR. The NMR shift is therefore a small-sample consequence of which 17 domains
+survive rather than evidence that block count tracks the effect; it is reported as such, and the
+all-domains sensitivity is what guards it. See `Process/rowC-study2-step4b-nmr-run.md`.
+
 ---
 
 ## The flaw both studies exist to fix: the two-draw design
