@@ -52,6 +52,16 @@ correlations, never dropped silently, and the all-domains fit using the individu
 bootstrap for the degenerate ones is carried as a **declared sensitivity**, not as an
 alternative headline.
 
+**Second clause, added 2026-12-01 when step 2.5 first ran:** a domain also needs a block-bootstrap
+interval lying **strictly inside (−1, +1)**. `1W4G` (solution NMR, 3 blocks) has an upper bound of
+exactly **+1.000** — with three blocks, the resample that draws one block three times saturates
+the correlation — and the Fisher-z transform is undefined at ±1, so `z_se_from_ci` refuses it. This
+is the same degeneracy the block-count rule addresses, surfacing as a boundary rather than as a
+zero width, so it is handled by the same principle rather than by a special case in the analysis
+script. It takes solution NMR from 17 domains to **16** and leaves X-ray at 8. `1W4G`'s correlation
+is **+0.255**, below the kept-set median, so removing it *raises* the NMR estimate — disclosed here
+for the same reason as the block rule itself.
+
 The threshold is chosen on a stated principle — three is the smallest block count at which
 resampling with replacement yields a non-degenerate distribution — and not on the resulting k.
 An earlier working suggestion of ≥5 was rejected on inspection: it leaves the X-ray stratum at
