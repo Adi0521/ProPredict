@@ -10,6 +10,7 @@ from uuid import UUID
 import pytest
 from pydantic import ValidationError
 
+from benchmarks.candidate_replay import load_verified_record
 from models.candidate_contract import CandidateContract, ResourceCost
 
 ROOT = Path(__file__).parent / "fixtures" / "candidate_contract"
@@ -23,7 +24,7 @@ def data():
 
 
 def test_shared_replay():
-    record = CandidateContract.model_validate_json((ROOT / "contract.json").read_bytes())
+    record = load_verified_record(ROOT)
     assert CandidateContract.model_validate_json(record.model_dump_json()) == record
     assert [a.status for a in record.attempts] == ["succeeded", "succeeded", "failed"]
     assert record.attempts[2].failure_reason == "Synthetic timeout"

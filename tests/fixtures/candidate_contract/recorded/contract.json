@@ -1,0 +1,149 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "recorded-local-replay",
+  "system_id": "demo-33",
+  "attempts": [
+    {
+      "attempt_id": "db797df5-3234-45bc-91b3-13e6ebaab2d0",
+      "system_id": "demo-33",
+      "run_id": "recorded-local-replay",
+      "backend": "esmfold",
+      "backend_version": "ESMFold v1",
+      "config_fingerprint": "local-replay-v1",
+      "seed": null,
+      "cache_source": "local recorded PDB",
+      "status": "succeeded",
+      "failure_reason": null,
+      "started_at": "2026-12-28T18:33:02.573409Z",
+      "finished_at": "2026-12-28T18:33:02.573954Z",
+      "cost": {
+        "wall_seconds": 0.0004935829201713204,
+        "cpu_seconds": null,
+        "gpu_seconds": null,
+        "peak_memory_bytes": null,
+        "cost_usd": null
+      }
+    },
+    {
+      "attempt_id": "ff4bc38c-525f-4725-9df7-94c81e007ce3",
+      "system_id": "demo-33",
+      "run_id": "recorded-local-replay",
+      "backend": "boltz2",
+      "backend_version": null,
+      "config_fingerprint": "local-replay-v1",
+      "seed": null,
+      "cache_source": null,
+      "status": "failed",
+      "failure_reason": "Ligand 'demo' has no SMILES string. Boltz-2 requires SMILES for all ligands. Add smiles to the LigandContext or remove the ligand from context.",
+      "started_at": "2026-12-28T18:33:02.573988Z",
+      "finished_at": "2026-12-28T18:33:02.584478Z",
+      "cost": {
+        "wall_seconds": 0.010490500018931925,
+        "cpu_seconds": null,
+        "gpu_seconds": null,
+        "peak_memory_bytes": null,
+        "cost_usd": null
+      }
+    },
+    {
+      "attempt_id": "6e222d10-9aeb-4b72-b48e-9b9ea7673fb8",
+      "system_id": "demo-33",
+      "run_id": "recorded-local-replay",
+      "backend": "boltz2",
+      "backend_version": "2.2.1@b1ebfc46ecf5",
+      "config_fingerprint": "d4f88795e0c02e16ced0ebddee3471414a265c1b7c3a89ca360c0f64d0cf8a87",
+      "seed": 0,
+      "cache_source": null,
+      "status": "succeeded",
+      "failure_reason": null,
+      "started_at": "2026-12-28T18:40:33.947133Z",
+      "finished_at": "2026-12-28T18:41:20.870632Z",
+      "cost": {
+        "wall_seconds": 46.923494945,
+        "cpu_seconds": null,
+        "gpu_seconds": null,
+        "peak_memory_bytes": null,
+        "cost_usd": null
+      }
+    }
+  ],
+  "candidates": [
+    {
+      "candidate_id": "0536893f-33c2-4146-8f2a-d98789e7ac8f",
+      "attempt_id": "db797df5-3234-45bc-91b3-13e6ebaab2d0",
+      "parent_candidate_id": null,
+      "structure_hash": "eacfb9f4c0e25b61b92b3c6b6a2c0960b3bd6d923228a9131a823e1289c99b30",
+      "structure_artifact": {
+        "artifact_type": "structure",
+        "uri": "esmfold.pdb",
+        "sha256": "eacfb9f4c0e25b61b92b3c6b6a2c0960b3bd6d923228a9131a823e1289c99b30",
+        "format": "pdb",
+        "units": "angstrom"
+      },
+      "output_rank": null,
+      "sequence_identity": "MKTAYIAKQRQISFVKSHFSRQDILDLWQYVQG",
+      "assembly_identity": "A",
+      "ligand_identity": null,
+      "confidence_artifacts": [
+        {
+          "artifact_type": "ca_b_factor",
+          "uri": "esmfold.pdb",
+          "sha256": "eacfb9f4c0e25b61b92b3c6b6a2c0960b3bd6d923228a9131a823e1289c99b30",
+          "format": "pdb",
+          "units": "fraction"
+        }
+      ],
+      "created_at": "2026-12-28T18:33:02.573985Z"
+    },
+    {
+      "candidate_id": "14c7ce4a-b2d6-4fb7-bf1f-c42ef872cf83",
+      "attempt_id": "6e222d10-9aeb-4b72-b48e-9b9ea7673fb8",
+      "parent_candidate_id": null,
+      "structure_hash": "f4303e1901fec7826211bd479a110d4aa086ae4b008accc7416bf436e161f6c1",
+      "structure_artifact": {
+        "artifact_type": "structure",
+        "uri": "input_model_0.cif",
+        "sha256": "f4303e1901fec7826211bd479a110d4aa086ae4b008accc7416bf436e161f6c1",
+        "format": "cif",
+        "units": "angstrom"
+      },
+      "output_rank": 0,
+      "sequence_identity": "MKTAYIAKQRQISFVKSHFSRQDILDLWQYVQG",
+      "assembly_identity": "A",
+      "ligand_identity": "CCO",
+      "confidence_artifacts": [
+        {
+          "artifact_type": "confidence_summary",
+          "uri": "confidence_input_model_0.json",
+          "sha256": "4b8dc52118e6f3db49dbca86024a3241074da85a0b23372f373abfb9f45fa742",
+          "format": "json",
+          "units": "mixed"
+        },
+        {
+          "artifact_type": "plddt",
+          "uri": "plddt_input_model_0.npz",
+          "sha256": "f35169915faa829e753bd6da1dbee83de47f6928ce98d86385eee4266ca6eefc",
+          "format": "npz",
+          "units": "fraction"
+        },
+        {
+          "artifact_type": "pae",
+          "uri": "pae_input_model_0.npz",
+          "sha256": "a49b123293c096c88cf57f8feeae226ddc6390b66e4f88a5719ecf9d438cd505",
+          "format": "npz",
+          "units": "angstrom"
+        },
+        {
+          "artifact_type": "pde",
+          "uri": "pde_input_model_0.npz",
+          "sha256": "8211bdb9c4af52e21b833dabeb650800cd51a5f39525d893820f6aef1d86e41b",
+          "format": "npz",
+          "units": "angstrom"
+        }
+      ],
+      "created_at": "2026-12-28T18:41:20.870632Z"
+    }
+  ],
+  "decisions": [],
+  "created_at": "2026-12-28T18:41:20.870632Z"
+}
