@@ -28,7 +28,7 @@ def test_shared_replay():
     assert [a.status for a in record.attempts] == ["succeeded", "succeeded", "failed"]
     assert record.attempts[2].failure_reason == "Synthetic timeout"
     assert [c.attempt_id for c in record.candidates] == [a.attempt_id for a in record.attempts[:2]]
-    (match,) = record.matching_candidates(**REQUEST)
+    (match,) = record.eligible_candidates(**REQUEST)
     assert match == record.candidates[1]
     assert record.decisions[0].selected_candidate_id == match.candidate_id
     assert record.decisions[0].outcome == "unresolved"
@@ -57,6 +57,7 @@ def test_no_match_after_loss_of_complex(data):
     record = CandidateContract(**data)
     assert len(record.attempts) == 3
     assert record.matching_candidates(**REQUEST) == ()
+    assert record.eligible_candidates(**REQUEST) == ()
 
 
 @pytest.mark.parametrize("key", REQUEST)
@@ -191,10 +192,33 @@ def test_lineage_order_and_cycles(data):
 def test_partial_output_preserves_missing_confidence(data):
     data["attempts"][1].update(status="partial", failure_reason="Confidence unavailable")
     data["candidates"][1]["confidence_artifacts"] = []
+    data["decisions"][0]["selected_candidate_id"] = None
     record = CandidateContract(**data)
     (match,) = record.matching_candidates(**REQUEST)
     assert match.confidence_artifacts == ()
     assert CandidateContract.model_validate_json(record.model_dump_json()) == record
+
+
+@pytest.mark.parametrize("status", ["failed", "partial"])
+def test_retained_output_is_auditable_but_cannot_be_selected(data, status):
+    data["attempts"][1].update(status=status, failure_reason="Interrupted after output")
+    with pytest.raises(ValidationError, match="must select from a successful attempt"):
+        CandidateContract(**data)
+
+    data["decisions"][0]["selected_candidate_id"] = None
+    record = CandidateContract(**data)
+    assert record.matching_candidates(**REQUEST) == (record.candidates[1],)
+    assert record.eligible_candidates(**REQUEST) == ()
+    assert record.candidates[1].candidate_id in record.decisions[0].considered_candidate_ids
+    assert CandidateContract.model_validate_json(record.model_dump_json()) == record
+
+
+def test_failed_duplicate_does_not_hide_successful_output(data):
+    first_match = data["candidates"][1]
+    data["candidates"].insert(0, dict(first_match, candidate_id=UNKNOWN, attempt_id=data["attempts"][2]["attempt_id"]))
+    record = CandidateContract(**data)
+    assert len(record.matching_candidates(**REQUEST)) == 2
+    assert record.eligible_candidates(**REQUEST) == (record.candidates[2],)
 
 
 def test_swapped_structure_bytes_fail_verification(data):

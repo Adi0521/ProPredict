@@ -36,12 +36,12 @@ bytes to detect file changes. The model does not fetch artifact URIs.
 | Offline labels stay outside runtime decisions | The schema rejects extra reference-label fields. The fixture replays a saved decision. No integrated runtime decision was executed twice with only the offline label changed. | Open |
 | Existing API compatibility | [HTTP tests](../tests/test_candidate_contract_api.py) use SQLite in memory and mocked Celery and Modal calls. They cover submission, status, legacy results, saved JSON and both download endpoints. | Passed in isolation |
 
-**Identity matching has a narrow meaning.** `matching_candidates` compares the
-declared sequence, assembly and ligand IDs. It does not inspect coordinates or
-attempt status. In a separate check, marking the second fixture attempt failed
-while retaining its output still returned one match. Preserve the output for
-audit and decide explicitly how to handle retained outputs before using this
-helper for eligibility. The fixture's selected candidate remains unresolved.
+**Retained outputs.** `matching_candidates` returns all declared identity matches
+for audit. `eligible_candidates` restricts these to successful attempts. Failed
+and partial outputs can appear in findings and considered IDs, but selecting one
+invalidates the contract. A successful retry can share the same file digest.
+Eligibility here covers execution status and identity only. Artifact verification
+and scientific assessment remain separate. The fixture's decision is unresolved.
 
 ## Verification
 

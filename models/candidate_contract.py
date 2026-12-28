@@ -182,6 +182,20 @@ class CandidateContract(_Record):
             and candidate.ligand_identity == ligand_identity
         )
 
+    def _successful_output_ids(self) -> set[UUID]:
+        succeeded = {a.attempt_id for a in self.attempts if a.status == AttemptStatus.SUCCEEDED}
+        return {c.candidate_id for c in self.candidates if c.attempt_id in succeeded}
+
+    def eligible_candidates(
+        self, *, sequence_identity: str, assembly_identity: str, ligand_identity: str | None
+    ) -> tuple[Candidate, ...]:
+        """Return identity matches from successful calls. Artifact verification is separate."""
+        selectable = self._successful_output_ids()
+        matches = self.matching_candidates(
+            sequence_identity=sequence_identity, assembly_identity=assembly_identity, ligand_identity=ligand_identity
+        )
+        return tuple(candidate for candidate in matches if candidate.candidate_id in selectable)
+
     @model_validator(mode="after")
     def _check_records(self) -> "CandidateContract":
         attempts = {attempt.attempt_id: attempt for attempt in self.attempts}
@@ -198,12 +212,16 @@ class CandidateContract(_Record):
                 raise ValueError(f"Attempt {attempt.attempt_id} belongs to a different run or system")
 
         self._check_outputs(attempts, candidate_ids)
+        # Retained outputs can be considered and annotated even if the invocation failed.
+        selectable = self._successful_output_ids()
         for decision in self.decisions:
             if decision.run_id != self.run_id or decision.system_id != self.system_id:
                 raise ValueError(f"Decision {decision.decision_id} belongs to a different run or system")
             for candidate_id in decision.considered_candidate_ids:
                 if candidate_id not in candidate_ids:
                     raise ValueError(f"Decision {decision.decision_id} considers unknown candidate {candidate_id}")
+            if decision.selected_candidate_id is not None and decision.selected_candidate_id not in selectable:
+                raise ValueError(f"Decision {decision.decision_id} must select from a successful attempt")
             for finding in decision.findings:
                 if finding.candidate_id is not None and finding.candidate_id not in candidate_ids:
                     raise ValueError(f"Finding {finding.code} references unknown candidate {finding.candidate_id}")
