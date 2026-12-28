@@ -6,6 +6,7 @@ outside these records. Artifact digests refer to the exact stored file bytes.
 
 from datetime import datetime, timezone
 from enum import Enum
+from graphlib import CycleError, TopologicalSorter
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -162,3 +163,60 @@ class CandidateContract(_Record):
     candidates: tuple[Candidate, ...]
     decisions: tuple[Decision, ...]
     created_at: UtcTimestamp
+
+    @model_validator(mode="after")
+    def _check_records(self) -> "CandidateContract":
+        attempts = {attempt.attempt_id: attempt for attempt in self.attempts}
+        if len(attempts) != len(self.attempts):
+            raise ValueError("Duplicate attempt ID")
+        candidate_ids = {candidate.candidate_id for candidate in self.candidates}
+        if len(candidate_ids) != len(self.candidates):
+            raise ValueError("Duplicate candidate ID")
+        if len({decision.decision_id for decision in self.decisions}) != len(self.decisions):
+            raise ValueError("Duplicate decision ID")
+
+        for attempt in self.attempts:
+            if attempt.run_id != self.run_id or attempt.system_id != self.system_id:
+                raise ValueError(f"Attempt {attempt.attempt_id} belongs to a different run or system")
+
+        self._check_outputs(attempts, candidate_ids)
+        for decision in self.decisions:
+            if decision.run_id != self.run_id or decision.system_id != self.system_id:
+                raise ValueError(f"Decision {decision.decision_id} belongs to a different run or system")
+            for candidate_id in decision.considered_candidate_ids:
+                if candidate_id not in candidate_ids:
+                    raise ValueError(f"Decision {decision.decision_id} considers unknown candidate {candidate_id}")
+            for finding in decision.findings:
+                if finding.candidate_id is not None and finding.candidate_id not in candidate_ids:
+                    raise ValueError(f"Finding {finding.code} references unknown candidate {finding.candidate_id}")
+        return self
+
+    def _check_outputs(self, attempts: dict[UUID, Attempt], candidate_ids: set[UUID]) -> None:
+        # An empty rank set still counts as output when the backend did not rank it.
+        ranks_by_attempt: dict[UUID, set[int]] = {}
+        lineage = TopologicalSorter()
+        for candidate in self.candidates:
+            attempt_id = candidate.attempt_id
+            if attempt_id not in attempts:
+                raise ValueError(f"Candidate {candidate.candidate_id} references unknown attempt {attempt_id}")
+            ranks = ranks_by_attempt.setdefault(attempt_id, set())
+            if candidate.output_rank is not None:
+                if candidate.output_rank in ranks:
+                    raise ValueError(f"Duplicate output rank {candidate.output_rank} for attempt {attempt_id}")
+                ranks.add(candidate.output_rank)
+
+            parent = candidate.parent_candidate_id
+            if parent is not None:
+                if parent not in candidate_ids:
+                    raise ValueError(f"Candidate {candidate.candidate_id} references unknown parent {parent}")
+                lineage.add(candidate.candidate_id, parent)
+
+        for attempt_id, attempt in attempts.items():
+            if attempt.status == AttemptStatus.SUCCEEDED and attempt_id not in ranks_by_attempt:
+                raise ValueError(f"Successful attempt {attempt_id} has no candidates")
+
+        # Check the full graph so parents may follow children in the serialized list.
+        try:
+            lineage.prepare()
+        except CycleError as exc:
+            raise ValueError(f"Cycle in candidate lineage involving {exc.args[1][0]}") from exc
