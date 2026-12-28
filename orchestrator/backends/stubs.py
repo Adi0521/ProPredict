@@ -1,10 +1,12 @@
 import logging
 
 from models.schemas import StructurePrediction
+from orchestrator.capture import record_backend
 
 logger = logging.getLogger(__name__)
 
 
+@record_backend("rosettafold2")
 def call_rosettafold2(sequence: str, seed: int = 0) -> StructurePrediction:
     """
     Run RoseTTAFold2 locally and return a StructurePrediction.
@@ -35,6 +37,7 @@ def call_rosettafold2(sequence: str, seed: int = 0) -> StructurePrediction:
     raise NotImplementedError("RoseTTAFold2 stub — fill in using the rf2aa.run_inference API.")
 
 
+@record_backend("openfold")
 def call_openfold(sequence: str, seed: int = 0) -> StructurePrediction:
     """
     Run OpenFold locally and return a StructurePrediction.

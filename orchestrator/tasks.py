@@ -37,7 +37,7 @@ from orchestrator.backends.esmfold import (
     call_esmfold_api,
 )
 from orchestrator.backends.stubs import call_openfold, call_rosettafold2
-from orchestrator.capture import RunOutcome, finish_capture, start_capture
+from orchestrator.capture import RunOutcome, active_capture, finish_capture, start_capture
 from orchestrator.ensemble import align_and_compare_structures
 from orchestrator.progress import (
     STAGE_FINALIZING,
@@ -169,7 +169,8 @@ def _run_prediction_core(
 
     logger.info(f"Starting prediction task {run_id} (priority={priority})")
 
-    recorder = start_capture(run_id)
+    recorder = start_capture(run_id, sequence, context)
+    capture_token = active_capture.set(recorder)
     outcome: RunOutcome = "interrupted"
     try:
         cache_key = generate_cache_key(sequence, context, pipeline=priority)
@@ -180,9 +181,18 @@ def _run_prediction_core(
             if cached:
                 logger.info(f"Cache hit for {run_id} (key {cache_key[:12]}…)")
                 cached_result = json.loads(cached)
+                if recorder is not None:
+                    recorder.cache_lookup = "hit"
+                    recorder.cache_source = cache_key
+                    if isinstance(cached_result, dict) and isinstance(cached_result.get("run_id"), str):
+                        recorder.cached_run_id = cached_result["run_id"]
                 outcome = "cache_hit"
                 return cached_result
+            if recorder is not None:
+                recorder.cache_lookup = "miss"
         except Exception as e:
+            if recorder is not None:
+                recorder.cache_lookup = "error"
             logger.warning(f"Cache lookup failed: {e}")
 
         # ---------------------------------------------------------------
@@ -443,8 +453,12 @@ def _run_prediction_core(
                 CACHE_TTL,
                 json.dumps(result),
             )
+            if recorder is not None:
+                recorder.cache_write = "stored"
             logger.info(f"Result cached (key {cache_key[:12]}…, TTL {CACHE_TTL}s)")
         except Exception as e:
+            if recorder is not None:
+                recorder.cache_write = "error"
             logger.warning(f"Cache store failed: {e}")
 
         logger.info(f"Task {run_id} completed. Decision: {post_proc.decision}")
@@ -463,6 +477,7 @@ def _run_prediction_core(
             "created_at": datetime.utcnow().isoformat(),
         }
     finally:
+        active_capture.reset(capture_token)
         finish_capture(recorder, outcome)
 
 

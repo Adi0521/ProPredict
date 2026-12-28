@@ -100,8 +100,15 @@ def test_cache_hit_records_current_request_and_preserves_cached_result(root, cac
     cache.get.side_effect = lookup
     assert tasks._run_prediction_core({"run_id": "current", "sequence": "A"}) == cached
     tasks.call_esmfold_api.assert_not_called()
-    assert manifest(root)["run_id"] == "current"
-    assert manifest(root)["run_outcome"] == "cache_hit"
+    data = manifest(root)
+    assert data["run_id"] == "current"
+    assert data["run_outcome"] == "cache_hit"
+    assert data["cache_lookup"] == "hit"
+    assert data["cache_write"] == "not_attempted"
+    assert data["cache_source"] == tasks.generate_cache_key("A", {}, "fast")
+    assert data["cached_run_id"] == "previous"
+    assert data["attempt_count"] == 0
+    assert not list(root.glob("*/attempts.jsonl"))
 
 
 def test_backend_failure_finalizes_without_copying_exception(root, cache):
@@ -155,3 +162,143 @@ def test_failed_final_write_keeps_original_manifest_and_response(root, cache, mo
     assert manifest(root)["status"] == "running"
     assert "finalization failed" in caplog.text
     assert "sensitive path" not in caplog.text
+
+
+def attempts(root):
+    from models.candidate_contract import Attempt
+
+    (path,) = root.glob("*/attempts.jsonl")
+    return [Attempt.model_validate_json(line) for line in path.read_text().splitlines()]
+
+
+@pytest.fixture
+def remote(cache, monkeypatch):
+    from orchestrator.backends import esmfold
+
+    monkeypatch.setattr(tasks, "call_esmfold_api", esmfold.call_esmfold_api)
+    monkeypatch.setattr(esmfold, "ESMFOLD_LOCAL", False)
+    monkeypatch.setattr(esmfold, "ESMFOLD_API_URL", "https://secret.invalid/key")
+    monkeypatch.setattr(esmfold, "ESMFOLD_RETRIES", 2)
+    monkeypatch.setattr(esmfold, "time", Mock())
+    text = "ATOM      1  CA  ALA A   1       1.000   2.000   3.000  1.00  0.90           C\n"
+    post = Mock(return_value=Mock(text=text, content=text.replace("\n", "\r\n").encode()))
+    monkeypatch.setattr(esmfold.requests, "post", post)
+    return post
+
+
+def test_remote_retry_counts_each_call_once(root, remote):
+    import requests
+
+    remote.side_effect = [requests.Timeout("private failure"), remote.return_value]
+    result = tasks._run_prediction_core({"run_id": "job", "sequence": "A"})
+    assert result["status"] == "completed"
+    assert result["total_seeds_tried"] == 1
+    first, second = attempts(root)
+    assert first.status == "failed" and first.failure_reason == "Timeout"
+    assert second.status == "succeeded"
+    assert first.attempt_id != second.attempt_id
+    assert first.seed == second.seed == 0
+    assert first.config_fingerprint == second.config_fingerprint
+    assert first.system_id == second.system_id == manifest(root)["system_id"]
+    assert first.cost.wall_seconds >= 0 and second.cost.wall_seconds >= 0
+    assert first.cost.gpu_seconds is None
+    assert manifest(root)["attempt_count"] == remote.call_count == 2
+    assert capture.active_capture.get() is None
+    for item in (first, second):
+        assert "private failure" not in item.model_dump_json()
+        assert "secret.invalid" not in item.model_dump_json()
+
+
+def test_exhausted_retries_recorded_before_failure(root, remote):
+    import requests
+
+    remote.side_effect = requests.Timeout("timeout")
+    result = tasks._run_prediction_core({"sequence": "A"})
+    assert result["status"] == "failed"
+    assert [a.status for a in attempts(root)] == ["failed", "failed"]
+    assert manifest(root)["cache_write"] == "not_attempted"
+    assert capture.active_capture.get() is None
+
+
+def test_repeated_failed_invocations_keep_unique_ids(root, remote, monkeypatch):
+    from orchestrator.backends import boltz
+
+    monkeypatch.setattr(tasks, "BOLTZ_ENABLED", True)
+    monkeypatch.setattr(tasks, "ENSEMBLE_NUM_SEEDS", 2)
+    monkeypatch.setattr(tasks, "random", Mock(randint=Mock(return_value=13)))
+    monkeypatch.setattr(boltz.subprocess, "run", Mock(side_effect=FileNotFoundError("private path")))
+    result = tasks._run_prediction_core({"sequence": "A"})
+    assert result["status"] == "completed"
+    assert result["total_seeds_tried"] == 1
+    first, second, third = attempts(root)
+    assert first.backend == "esmfold_remote"
+    assert second.backend == third.backend == "boltz2"
+    assert second.attempt_id != third.attempt_id
+    assert second.seed == third.seed == 13
+    assert second.failure_reason == third.failure_reason == "FileNotFoundError"
+    assert manifest(root)["attempt_count"] == 3
+
+
+@pytest.mark.parametrize("lookup,write", [("miss", "stored"), ("error", "error")])
+def test_cache_accounting_does_not_add_backend_attempts(root, cache, remote, lookup, write):
+    if lookup == "error":
+        cache.get.side_effect = OSError("redis unavailable")
+        cache.setex.side_effect = OSError("redis unavailable")
+    result = tasks._run_prediction_core({"sequence": "A"})
+    assert result["status"] == "completed"
+    data = manifest(root)
+    assert data["cache_lookup"] == lookup
+    assert data["cache_write"] == write
+    assert data["attempt_count"] == len(attempts(root)) == 1
+
+
+def test_attempt_write_failure_isolated(root, remote, monkeypatch, caplog):
+    monkeypatch.setattr(capture.CaptureStore, "append_attempt", Mock(side_effect=OSError("secret storage path")))
+    result = tasks._run_prediction_core({"sequence": "A"})
+    assert result["status"] == "completed"
+    data = manifest(root)
+    assert data["attempt_count"] == data["recording_errors"] == 1
+    assert "attempt recording failed" in caplog.text
+    assert "secret storage path" not in caplog.text
+
+
+def test_capture_error_preserves_backend_exception_and_restores_context(root, remote, monkeypatch):
+    remote.side_effect = RuntimeError("backend failed")
+    monkeypatch.setattr(capture.CaptureStore, "append_attempt", Mock(side_effect=OSError("storage failed")))
+    result = tasks._run_prediction_core({"sequence": "A"})
+    assert result["status"] == "failed"
+    assert result["error_message"] == "backend failed"
+    assert manifest(root)["recording_errors"] == 1
+    assert capture.active_capture.get() is None
+
+
+def test_concurrent_prediction_attempts_do_not_cross_runs(root, remote):
+    from threading import Barrier
+
+    barrier = Barrier(2)
+
+    def post(*args, **kwargs):
+        barrier.wait(timeout=5)
+        return remote.return_value
+
+    remote.side_effect = post
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(tasks._run_prediction_core, [{"sequence": "A", "run_id": key} for key in ("a", "b")]))
+    assert all(result["status"] == "completed" for result in results)
+    files = list(root.glob("*/attempts.jsonl"))
+    assert len(files) == 2
+    for path in files:
+        row = json.loads(path.read_text())
+        state = json.loads(path.with_name("manifest.json").read_text())
+        assert row["run_id"] == state["run_id"]
+        assert state["attempt_count"] == 1
+    assert {json.loads(path.read_text())["run_id"] for path in files} == {"a", "b"}
+
+
+def test_raw_remote_bytes_preserved_across_cache_miss(root, remote):
+    result = tasks._run_prediction_core({"sequence": "A"})
+    assert result["predictions"][0]["structure_pdb"] == remote.return_value.text
+    (stored,) = root.glob("*/artifacts/*.pdb")
+    assert stored.read_bytes() == remote.return_value.content
+    assert manifest(root)["artifact_count"] == 2
+    assert manifest(root)["recording_errors"] == 0

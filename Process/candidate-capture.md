@@ -39,3 +39,89 @@ python -m pytest -q tests/test_capture.py tests/test_boltz.py tests/test_orchest
 ruff check config.py orchestrator/capture*.py orchestrator/tasks.py tests/test_capture.py
 ruff format --check config.py orchestrator/capture*.py orchestrator/tasks.py tests/test_capture.py
 ```
+
+## Step 5 · Attempt and cache accounting · December 28, 2026
+
+The [recorder](../orchestrator/capture.py) now scopes each run to the current
+execution context. The prediction core restores the previous context on exit.
+The structure adapters record each finished call, including calls from nested
+tools. The remote ESMFold adapter records one attempt per HTTP try. Retry
+backoff falls outside the recorded wall time. No additional calls are made.
+
+Each line of `attempts.jsonl` is a validated v1 Attempt. Repeated seeds get
+distinct IDs. The system ID hashes the original request sequence and context.
+The configuration fingerprint covers the backend and its selected settings.
+Build labels are recorded separately when available. The remote endpoint URL
+and raw exception text are excluded. The recorded failure reason is the
+exception class. Unknown resources stay null.
+
+The manifest counts backend attempts and recording errors separately. It
+tracks Redis lookup and write outcomes. A cache hit records the cache key
+digest and source run ID when available. It creates no fresh backend attempts.
+The existing response still reports `total_seeds_tried` using its original
+semantics. The capture count can differ when calls fail or retry.
+
+The journal records calls on return or exception. A hard process stop can
+lose an in-flight call. Captures remain incomplete until artifact and candidate
+recording are connected. The adapter return boundary cannot yet distinguish
+partial files left behind by a failed call.
+
+### Verification
+
+175 tests passed with three integration cases excluded. The separate Boltz
+suite passed 24 tests and skipped two GPU tests. Ruff and whitespace checks
+passed. Coverage includes retry exhaustion, repeated failed seeds, cache reuse
+and errors, concurrent requests, and simultaneous storage and backend failures.
+
+```sh
+python -m pytest -q tests/test_capture.py tests/test_boltz.py tests/test_esmfold_local.py tests/test_orchestrator.py tests/test_candidate_contract*.py tests/test_agent.py -k "not integration"
+python -m pytest -q tests/test_boltz.py
+```
+
+## Step 6 · Preserve original artifacts · December 28, 2026
+
+An invocation now receives its ID before the adapter starts. The recorder
+links each retained file to this ID in `artifacts.jsonl` and counts logical
+references in the manifest. Each row contains the output rank when known,
+original filename and a v1 artifact reference. Files live under
+`artifacts/<sha256>.<format>` relative to the capture directory.
+
+The [store](../orchestrator/capture_store.py) streams bytes into a temporary
+file, verifies the stored digest and atomically publishes the file. Repeated
+content within one capture shares storage after digest verification. Each
+attempt and rank keeps its own reference. Storage errors increment the
+recording error count and leave live decisions and exceptions unchanged.
+
+- ESMFold preserves the local PDB text as UTF-8 or the remote response bytes.
+  Embedded confidence and coordinate references share one file and carry
+  separate units. HTTP error bodies and responses without atom records are
+  excluded.
+- Boltz retains recognized prediction CIFs, confidence summaries and NPZ
+  archives for each rank before temporary cleanup. A single affinity summary
+  belongs to rank zero. The capture skips symlinks, inputs and unrelated files.
+  File recognition follows the current adapter's fixed input naming convention.
+- An adapter exception after any artifact was journaled produces a partial
+  attempt. An exception without retained artifacts produces a failed attempt.
+  Both propagate unchanged to existing callers. Artifact presence alone
+  establishes neither completeness nor validity.
+
+The capture is still incomplete until candidate assembly and final contract
+publication are implemented. No cloud mount or live policy changed here.
+
+### Verification
+
+[Artifact tests](../tests/test_capture_artifacts.py) replay the recorded
+Boltz files with the real CIF converter and a mocked subprocess. A duplicated
+rank and a test affinity summary exercise rank and deduplication behavior.
+Two calls produced 22 references to six files. The public result matched the
+uncaptured call. Further tests cover temporary cleanup, corrupt duplicate
+detection, adapter exceptions, storage errors and PDB byte preservation.
+
+The selected offline suite passed 183 tests with three integration cases
+excluded. The standalone Boltz suite passed 24 with two GPU skips. Ruff and
+whitespace checks passed.
+
+```sh
+python -m pytest -q tests/test_capture*.py tests/test_boltz.py tests/test_esmfold_local.py tests/test_orchestrator.py tests/test_candidate_contract*.py tests/test_agent.py -k "not integration"
+python -m pytest -q tests/test_boltz.py
+```
