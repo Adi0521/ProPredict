@@ -1,0 +1,142 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "synthetic-run",
+  "system_id": "synthetic-system",
+  "attempts": [
+    {
+      "run_id": "synthetic-run",
+      "system_id": "synthetic-system",
+      "attempt_id": "00000000-0000-4000-8000-000000000001",
+      "backend": "synthetic",
+      "config_fingerprint": "fixture-v1",
+      "seed": 1,
+      "status": "succeeded",
+      "started_at": "2026-01-01T00:00:00Z",
+      "finished_at": "2026-01-01T00:00:01Z",
+      "cost": {
+        "wall_seconds": 1,
+        "gpu_seconds": 0
+      }
+    },
+    {
+      "run_id": "synthetic-run",
+      "system_id": "synthetic-system",
+      "attempt_id": "00000000-0000-4000-8000-000000000002",
+      "backend": "synthetic",
+      "config_fingerprint": "fixture-v1",
+      "seed": 2,
+      "status": "succeeded",
+      "started_at": "2026-01-01T00:00:01Z",
+      "finished_at": "2026-01-01T00:00:02Z",
+      "cost": {
+        "wall_seconds": 1,
+        "gpu_seconds": 0
+      }
+    },
+    {
+      "run_id": "synthetic-run",
+      "system_id": "synthetic-system",
+      "attempt_id": "00000000-0000-4000-8000-000000000003",
+      "backend": "synthetic",
+      "config_fingerprint": "fixture-v1",
+      "seed": 3,
+      "status": "failed",
+      "started_at": "2026-01-01T00:00:02Z",
+      "finished_at": "2026-01-01T00:00:03Z",
+      "cost": {
+        "wall_seconds": 1,
+        "gpu_seconds": 0
+      },
+      "failure_reason": "Synthetic timeout"
+    }
+  ],
+  "candidates": [
+    {
+      "candidate_id": "00000000-0000-4000-8000-000000000011",
+      "attempt_id": "00000000-0000-4000-8000-000000000001",
+      "structure_hash": "25482548d561f8305f806b0c023998ea4851388fa0f728ce877bafbf6537a0a3",
+      "structure_artifact": {
+        "artifact_type": "synthetic_structure",
+        "uri": "protein.json",
+        "sha256": "25482548d561f8305f806b0c023998ea4851388fa0f728ce877bafbf6537a0a3",
+        "format": "json",
+        "units": "angstrom"
+      },
+      "output_rank": 0,
+      "sequence_identity": "seq-A",
+      "assembly_identity": "assembly-A",
+      "ligand_identity": null,
+      "confidence_artifacts": [
+        {
+          "artifact_type": "synthetic_confidence",
+          "uri": "protein_confidence.json",
+          "sha256": "5fa199612aefef2c0f0803bcc0af2ceb837365e9f29f27a2e757a7de7c95ba40",
+          "format": "json",
+          "units": "fraction"
+        }
+      ],
+      "created_at": "2026-01-01T00:00:01Z"
+    },
+    {
+      "candidate_id": "00000000-0000-4000-8000-000000000012",
+      "attempt_id": "00000000-0000-4000-8000-000000000002",
+      "structure_hash": "ce29d3f4ad06733530a023b2e25720e47f93e2c1ddab203da924d908fd2181f8",
+      "structure_artifact": {
+        "artifact_type": "synthetic_structure",
+        "uri": "complex.json",
+        "sha256": "ce29d3f4ad06733530a023b2e25720e47f93e2c1ddab203da924d908fd2181f8",
+        "format": "json",
+        "units": "angstrom"
+      },
+      "output_rank": 0,
+      "sequence_identity": "seq-A",
+      "assembly_identity": "assembly-A",
+      "ligand_identity": "ligand-A",
+      "confidence_artifacts": [
+        {
+          "artifact_type": "synthetic_confidence",
+          "uri": "complex_confidence.json",
+          "sha256": "f3db1e6a74725a5d6b6f0763709c33aebe9cb2fc3ba9efa0a6a86e8fe63386f2",
+          "format": "json",
+          "units": "fraction"
+        }
+      ],
+      "created_at": "2026-01-01T00:00:02Z"
+    }
+  ],
+  "decisions": [
+    {
+      "run_id": "synthetic-run",
+      "system_id": "synthetic-system",
+      "decision_id": "00000000-0000-4000-8000-000000000021",
+      "policy_name": "synthetic-replay",
+      "policy_version": "1",
+      "policy_fingerprint": "fixture-v1",
+      "considered_candidate_ids": [
+        "00000000-0000-4000-8000-000000000011",
+        "00000000-0000-4000-8000-000000000012"
+      ],
+      "selected_candidate_id": "00000000-0000-4000-8000-000000000012",
+      "outcome": "unresolved",
+      "findings": [
+        {
+          "code": "missing_component",
+          "candidate_id": "00000000-0000-4000-8000-000000000011",
+          "severity": "warning",
+          "message": "Missing requested ligand"
+        }
+      ],
+      "skipped_stages": [
+        {
+          "stage": "assessment",
+          "reason_code": "fixture",
+          "message": "Synthetic record only"
+        }
+      ],
+      "reason": "Identity match only",
+      "shadow_mode": true,
+      "created_at": "2026-01-01T00:00:03Z"
+    }
+  ],
+  "created_at": "2026-01-01T00:00:03Z"
+}

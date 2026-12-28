@@ -4,6 +4,7 @@ The public API models live in models.schemas. Experimental labels are kept
 outside these records. Artifact digests refer to the exact stored file bytes.
 """
 
+import hashlib
 from datetime import datetime, timezone
 from enum import Enum
 from graphlib import CycleError, TopologicalSorter
@@ -77,6 +78,11 @@ class ArtifactReference(_Record):
     sha256: Sha256
     format: str
     units: str | None = None
+
+    def verify_bytes(self, content: bytes) -> None:
+        """Check bytes supplied by the reader without opening an untrusted URI."""
+        if hashlib.sha256(content).hexdigest() != self.sha256:
+            raise ValueError(f"Artifact digest mismatch for {self.uri}")
 
 
 class Candidate(_Record):
@@ -163,6 +169,18 @@ class CandidateContract(_Record):
     candidates: tuple[Candidate, ...]
     decisions: tuple[Decision, ...]
     created_at: UtcTimestamp
+
+    def matching_candidates(
+        self, *, sequence_identity: str, assembly_identity: str, ligand_identity: str | None
+    ) -> tuple[Candidate, ...]:
+        """Match declared identities exactly, preserving order. This does not verify artifact contents."""
+        return tuple(
+            candidate
+            for candidate in self.candidates
+            if candidate.sequence_identity == sequence_identity
+            and candidate.assembly_identity == assembly_identity
+            and candidate.ligand_identity == ligand_identity
+        )
 
     @model_validator(mode="after")
     def _check_records(self) -> "CandidateContract":
