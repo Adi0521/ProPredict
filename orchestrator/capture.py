@@ -18,6 +18,7 @@ import config
 from models.candidate_contract import Attempt, AttemptStatus, Candidate, CandidateContract, Decision, ResourceCost
 from models.schemas import PostProcessingResult, StructurePrediction
 from orchestrator.capture_decisions import LiveTrace
+from orchestrator.capture_shadow import assess_eligibility, requested_identity
 from orchestrator.capture_store import ArtifactEntry, CaptureStore
 
 logger = logging.getLogger(__name__)
@@ -99,6 +100,9 @@ class CaptureRecorder:
     started_at: datetime
     shadow_requested: bool
     system_id: str
+    request_identity: dict | None = field(default=None, repr=False)
+    shadow_status: str = "disabled"
+    shadow_decision: Decision | None = None
     attempt_count: int = 0
     artifact_count: int = 0
     recording_errors: int = 0
@@ -139,7 +143,7 @@ class CaptureRecorder:
             run_id=self.run_id,
             attempts=tuple(self.attempts),
             candidates=tuple(self.candidates),
-            decisions=tuple(self.decisions),
+            decisions=tuple(self.decisions) + ((self.shadow_decision,) if self.shadow_decision else ()),
             created_at=datetime.now(timezone.utc),
         )
 
@@ -168,6 +172,28 @@ class CaptureRecorder:
         except Exception as exc:
             self.recording_errors += 1
             logger.warning("Candidate capture %s decision recording failed (%s)", self.capture_id, type(exc).__name__)
+
+    def record_shadow(self, outcome: RunOutcome) -> None:
+        if not self.shadow_requested:
+            return
+        if outcome in ("cache_hit", "interrupted"):
+            self.shadow_status = f"skipped_{outcome}"
+            return
+        if self.recording_errors or any(
+            finding.code == "untracked_selection" for row in self.decisions for finding in row.findings
+        ):
+            # A missing sibling could turn an ambiguous match into a unique one.
+            self.shadow_status = "incomplete_capture"
+            return
+        try:
+            decision = assess_eligibility(self.snapshot(), self.request_identity)
+            self.store.append_decision(decision)
+            self.shadow_decision = decision
+            self.shadow_status = "recorded"
+        except Exception as exc:
+            self.shadow_status = "error"
+            self.recording_errors += 1
+            logger.warning("Candidate capture %s shadow check failed (%s)", self.capture_id, type(exc).__name__)
 
     def record_attempt(
         self,
@@ -236,6 +262,8 @@ class CaptureRecorder:
             "run_id": self.run_id,
             "started_at": self.started_at.isoformat(),
             "shadow_requested": self.shadow_requested,
+            "shadow_status": self.shadow_status,
+            "shadow_decision_count": int(self.shadow_decision is not None),
             "system_id": self.system_id,
             "attempt_count": self.attempt_count,
             "candidate_count": len(self.candidates),
@@ -348,6 +376,8 @@ def start_capture(run_id: str, sequence: str = "", context: dict | None = None) 
             store=CaptureStore(config.CANDIDATE_CAPTURE_DIR, capture_id),
             started_at=datetime.now(timezone.utc),
             shadow_requested=config.CANDIDATE_SHADOW_ENABLED,
+            shadow_status="pending" if config.CANDIDATE_SHADOW_ENABLED else "disabled",
+            request_identity=requested_identity(sequence, context or {}) if config.CANDIDATE_SHADOW_ENABLED else None,
         )
         recorder.write_state()
         return recorder
@@ -365,6 +395,7 @@ def finish_capture(recorder: CaptureRecorder | None, outcome: RunOutcome) -> Non
         recorder.record_decision(outcome, "Returned a cached result without making a new selection.")
     elif outcome in ("failed", "interrupted"):
         recorder.record_decision(outcome, f"Run {outcome} before a final response was available.")
+    recorder.record_shadow(outcome)
     try:
         recorder.write_state(outcome)
     except Exception as exc:

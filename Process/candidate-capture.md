@@ -198,3 +198,41 @@ The separate Boltz run passed 24 tests with two GPU skips. Repository-wide
 Ruff checks and the whitespace check passed. Tests cover score and threshold
 differences, skipped stages, agent fallback, later escalation, write failures
 and replay of a test-only snapshot containing identical files across ranks.
+
+## Step 9 · Shadow eligibility check · December 28, 2026
+
+Set both `CANDIDATE_CAPTURE_ENABLED=True` and `CANDIDATE_SHADOW_ENABLED=True`
+to enable the [shadow check](../orchestrator/capture_shadow.py). Both default
+to off. After the live path finishes, the recorder checks the captured outputs
+against the original request and writes one decision to `shadow_decisions.jsonl`.
+The live journal and its count stay separate. The in-memory v1 snapshot
+includes both, with the shadow decision last.
+
+The check uses [PR #10 eligibility](candidate-contract.md). All outputs remain
+visible. Only successful invocations with matching declared sequence, chain
+IDs and ordered ligand identities qualify. A missing ligand identifier makes
+the request identity unknown. A failed or partial output stays ineligible
+even when a successful retry has identical bytes.
+
+The shadow decision names a candidate only for a unique match. It records
+whether the live choice qualified when the request and selection are known.
+Multiple matches require a ranking policy, so this check leaves them unranked.
+All outcomes remain `unresolved`. Declared identities alone cannot verify file
+contents or establish pocket reliability.
+
+The manifest tracks `shadow_status` and `shadow_decision_count`. Cache hits,
+interruptions, capture errors and missing links to live selections skip the
+check. A normal backend failure can still leave an auditable bank with zero
+eligible outputs. A shadow error leaves the live result intact. Runtime
+publication of a verified `contract.json` remains pending.
+
+### Verification
+
+[Shadow tests](../tests/test_capture_shadow.py) replay both shared fixture
+banks with and without the matching output. [Runtime tests](../tests/test_capture.py)
+exercise a disagreement and compare the response, cache payload and progress
+events with capture disabled and enabled. They also cover missing identities,
+failed retries, interruptions, cache hits and shadow errors.
+The Step 6 commands passed 210 tests with three integrations deselected.
+The separate Boltz run passed 24 tests with two GPU skips. Repository-wide
+Ruff and whitespace checks passed.

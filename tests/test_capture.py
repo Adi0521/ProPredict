@@ -1,5 +1,6 @@
 """Run-scoped capture lifecycle, without external services."""
 
+import io
 import json
 import runpy
 import sys
@@ -65,6 +66,16 @@ def decisions(root):
     return rows
 
 
+def shadow_decision(root):
+    data = manifest(root)
+    assert data["shadow_status"] == "recorded"
+    assert data["shadow_decision_count"] == 1
+    (path,) = root.glob("*/shadow_decisions.jsonl")
+    row = Decision.model_validate_json(path.read_bytes())
+    assert row.shadow_mode and row.outcome == "unresolved"
+    return row
+
+
 def codes(row):
     return {finding.code for finding in row.findings}
 
@@ -109,9 +120,11 @@ def test_disabled_and_enabled_have_same_response_and_progress(root, cache, monke
     initial, final = decisions(root)
     assert "untracked_selection" in codes(initial)
     assert not initial.shadow_mode and not final.shadow_mode
+    assert data["shadow_status"] == "incomplete_capture"
 
 
-def test_cache_hit_records_current_request_and_preserves_cached_result(root, cache):
+def test_cache_hit_records_current_request_and_preserves_cached_result(root, cache, monkeypatch):
+    monkeypatch.setattr(config, "CANDIDATE_SHADOW_ENABLED", True)
     cached = {"status": "completed", "run_id": "previous"}
 
     def lookup(key):
@@ -125,6 +138,8 @@ def test_cache_hit_records_current_request_and_preserves_cached_result(root, cac
     assert data["run_id"] == "current"
     assert data["run_outcome"] == "cache_hit"
     assert data["cache_lookup"] == "hit"
+    assert data["shadow_status"] == "skipped_cache_hit"
+    assert not list(root.glob("*/shadow_decisions.jsonl"))
     assert data["cache_write"] == "not_attempted"
     assert data["cache_source"] == tasks.generate_cache_key("A", {}, "fast")
     assert data["cached_run_id"] == "previous"
@@ -149,11 +164,13 @@ def test_backend_failure_finalizes_without_copying_exception(root, cache):
     assert "private backend details" not in row.model_dump_json()
 
 
-def test_interruption_is_propagated(root, cache):
+def test_interruption_is_propagated(root, cache, monkeypatch):
+    monkeypatch.setattr(config, "CANDIDATE_SHADOW_ENABLED", True)
     tasks.call_esmfold_api.side_effect = KeyboardInterrupt()
     with pytest.raises(KeyboardInterrupt):
         tasks._run_prediction_core({"sequence": "A"})
     assert manifest(root)["run_outcome"] == "interrupted"
+    assert manifest(root)["shadow_status"] == "skipped_interrupted"
     (row,) = decisions(root)
     assert "interrupted" in codes(row)
 
@@ -240,13 +257,16 @@ def test_remote_retry_counts_each_call_once(root, remote):
         assert "secret.invalid" not in item.model_dump_json()
 
 
-def test_exhausted_retries_recorded_before_failure(root, remote):
+def test_exhausted_retries_recorded_before_failure(root, remote, monkeypatch):
     import requests
 
+    monkeypatch.setattr(config, "CANDIDATE_SHADOW_ENABLED", True)
     remote.side_effect = requests.Timeout("timeout")
     result = tasks._run_prediction_core({"sequence": "A"})
     assert result["status"] == "failed"
     assert [a.status for a in attempts(root)] == ["failed", "failed"]
+    shadow = shadow_decision(root)
+    assert shadow.considered_candidate_ids == () and shadow.selected_candidate_id is None
     assert manifest(root)["cache_write"] == "not_attempted"
     assert capture.active_capture.get() is None
 
@@ -284,11 +304,14 @@ def test_cache_accounting_does_not_add_backend_attempts(root, cache, remote, loo
 
 
 def test_attempt_write_failure_isolated(root, remote, monkeypatch, caplog):
+    monkeypatch.setattr(config, "CANDIDATE_SHADOW_ENABLED", True)
     monkeypatch.setattr(capture.CaptureStore, "append_attempt", Mock(side_effect=OSError("secret storage path")))
     result = tasks._run_prediction_core({"sequence": "A"})
     assert result["status"] == "completed"
     data = manifest(root)
     assert data["attempt_count"] == data["recording_errors"] == 1
+    assert data["shadow_status"] == "incomplete_capture"
+    assert data["shadow_decision_count"] == 0
     assert "attempt recording failed" in caplog.text
     assert "secret storage path" not in caplog.text
 
@@ -394,6 +417,8 @@ def test_live_decisions_validate_and_distinguish_threshold_input_from_score(root
     assert skips(initial)["refinement"] == "accepted"
     assert "simulation" not in skips(initial)
     assert skips(final)["simulation"] == "not_requested"
+    assert manifest(root)["shadow_status"] == "disabled"
+    assert not list(root.glob("*/shadow_decisions.jsonl"))
 
 
 @pytest.mark.parametrize(
@@ -472,3 +497,96 @@ def test_decision_write_failure_isolated(root, remote, monkeypatch, caplog):
     assert data["decision_count"] == 0 and data["recording_errors"] == 2
     assert "decision recording failed" in caplog.text
     assert "private path" not in caplog.text
+
+
+def test_shadow_disagreement_preserves_response_cache_and_live_history(root, remote, cache, monkeypatch):
+    @capture.record_backend("fixture")
+    def alternate(sequence, context, seed=0):
+        pending = capture.active_attempt.get()
+        if pending is not None:
+            pending.ligand = "fixture"
+            pending.preserve(io.BytesIO(b"alternate"), "alternate.pdb", 0, "structure", "angstrom")
+        return StructurePrediction(
+            structure_pdb="alternate", mean_plddt=72, plddt_scores=[72], model_name="boltz2", seed=seed
+        )
+
+    monkeypatch.setattr(tasks, "call_boltz", alternate)
+    monkeypatch.setattr(tasks, "BOLTZ_ENABLED", True)
+    monkeypatch.setattr(tasks, "ENSEMBLE_NUM_SEEDS", 1)
+    monkeypatch.setattr(tasks, "random", Mock(randint=Mock(return_value=1)))
+    monkeypatch.setattr(tasks, "align_and_compare_structures", lambda _: {})
+    monkeypatch.setattr(tasks, "OPENMM_ENABLED", False)
+    monkeypatch.setattr(tasks, "GROMACS_ENABLED", False)
+    request = {"run_id": "same", "sequence": "A", "context": {"ligands": [{"smiles": "fixture"}]}}
+    snapshots = []
+    finish = tasks.finish_capture
+
+    def collect(recorder, outcome):
+        finish(recorder, outcome)
+        if recorder:
+            snapshots.append(recorder.snapshot())
+
+    monkeypatch.setattr(tasks, "finish_capture", collect)
+
+    def run(enabled):
+        monkeypatch.setattr(config, "CANDIDATE_CAPTURE_ENABLED", enabled)
+        monkeypatch.setattr(config, "CANDIDATE_SHADOW_ENABLED", enabled)
+        events = []
+        result = tasks._run_prediction_core(request, lambda *event: events.append(event))
+        assert result["status"] == "completed"
+        assert json.loads(cache.setex.call_args.args[2]) == result
+        del result["created_at"], result["completed_at"]
+        return result, events
+
+    baseline = run(False)
+    assert run(True) == baseline
+    assert remote.call_count == cache.setex.call_count == 2
+    assert baseline[0]["post_processing"]["decision"] == "accept"
+    assert baseline[0]["ensemble_result"]["structure_pdb"] == remote.return_value.text
+    initial, final = decisions(root)
+    shadow = shadow_decision(root)
+    (snapshot,) = snapshots
+    assert snapshot.decisions == (initial, final, shadow)
+    first, other = snapshot.candidates
+    assert initial.selected_candidate_id == final.selected_candidate_id == first.candidate_id
+    assert shadow.selected_candidate_id == other.candidate_id
+    assert "live_ineligible" in codes(shadow)
+    assert "live_accept" in codes(final)
+
+
+@pytest.mark.parametrize(
+    "context,expected", [({}, "live_eligible"), ({"ligands": [{"name": "missing"}]}, "unknown_request_identity")]
+)
+def test_shadow_checks_request_independently(root, remote, monkeypatch, context, expected):
+    monkeypatch.setattr(config, "CANDIDATE_SHADOW_ENABLED", True)
+    monkeypatch.setattr(tasks, "OPENMM_ENABLED", False)
+    monkeypatch.setattr(tasks, "GROMACS_ENABLED", False)
+    tasks._run_prediction_core({"sequence": "A", "context": context})
+    shadow = shadow_decision(root)
+    assert expected in codes(shadow)
+    live = decisions(root)[-1]
+    assert live.selected_candidate_id is not None
+    assert shadow.selected_candidate_id == (live.selected_candidate_id if not context else None)
+
+
+@pytest.mark.parametrize("failure", ["assessment", "journal"])
+def test_shadow_failure_preserves_live_execution(root, remote, monkeypatch, caplog, failure):
+    monkeypatch.setattr(config, "CANDIDATE_SHADOW_ENABLED", True)
+    append = capture.CaptureStore.append_decision
+
+    def fail_shadow(store, decision):
+        if decision.shadow_mode:
+            raise OSError("private path")
+        append(store, decision)
+
+    if failure == "assessment":
+        monkeypatch.setattr(capture, "assess_eligibility", Mock(side_effect=ValueError("private failure")))
+    else:
+        monkeypatch.setattr(capture.CaptureStore, "append_decision", fail_shadow)
+    result = tasks._run_prediction_core({"sequence": "A"})
+    assert result["status"] == "completed"
+    assert "live_accept" in codes(decisions(root)[-1])
+    data = manifest(root)
+    assert data["shadow_status"] == "error" and data["shadow_decision_count"] == 0
+    assert data["recording_errors"] == 1
+    assert "shadow check failed" in caplog.text and "private" not in caplog.text

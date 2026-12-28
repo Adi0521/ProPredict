@@ -78,7 +78,8 @@ class CaptureStore:
             stream.write(candidate.model_dump_json() + "\n")
 
     def append_decision(self, decision: Decision) -> None:
-        with (self.directory / "decisions.jsonl").open("a", encoding="utf-8") as stream:
+        journal = "shadow_decisions.jsonl" if decision.shadow_mode else "decisions.jsonl"
+        with (self.directory / journal).open("a", encoding="utf-8") as stream:
             stream.write(decision.model_dump_json() + "\n")
 
     def write_manifest(self, manifest: dict) -> None:
