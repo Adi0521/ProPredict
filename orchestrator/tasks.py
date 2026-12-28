@@ -37,7 +37,14 @@ from orchestrator.backends.esmfold import (
     call_esmfold_api,
 )
 from orchestrator.backends.stubs import call_openfold, call_rosettafold2
-from orchestrator.capture import RunOutcome, active_capture, finish_capture, start_capture
+from orchestrator.capture import (
+    RunOutcome,
+    active_capture,
+    capture_relaxation,
+    finish_capture,
+    note_selection,
+    start_capture,
+)
 from orchestrator.ensemble import align_and_compare_structures
 from orchestrator.progress import (
     STAGE_FINALIZING,
@@ -244,6 +251,7 @@ def _run_prediction_core(
 
         # Best prediction across all initial seeds/models
         best_prediction = max(predictions, key=lambda p: p.mean_plddt)
+        note_selection(best_prediction)
         models_used = {p.model_name for p in predictions}
         logger.info(
             f"Initial best: [{best_prediction.model_name}] seed={best_prediction.seed} "
@@ -316,6 +324,7 @@ def _run_prediction_core(
                         logger.info(f"[boltz2] refinement seed={rand_seed}: mean pLDDT={new_pred.mean_plddt:.2f}")
                         if new_pred.mean_plddt > best_prediction.mean_plddt:
                             best_prediction = new_pred
+                            note_selection(best_prediction)
                             improved = True
                     except (RuntimeError, FileNotFoundError, ValueError) as e:
                         logger.warning(f"Boltz-2 refinement seed={rand_seed} failed: {e}")
@@ -323,13 +332,17 @@ def _run_prediction_core(
                 # Strategy B: Rosetta relax on the current best structure
                 if ROSETTA_ENABLED:
                     try:
-                        relaxed_pdb, rosetta_score = run_rosetta_relax(best_prediction.structure_pdb)
+                        relaxed_pdb, rosetta_score, child = capture_relaxation(
+                            run_rosetta_relax, best_prediction.structure_pdb
+                        )
                         relaxed_plddt = _parse_plddt_from_pdb(relaxed_pdb)
                         if relaxed_plddt:
                             relaxed_mean = sum(relaxed_plddt) / len(relaxed_plddt)
                         else:
                             relaxed_mean = best_prediction.mean_plddt
                         if relaxed_mean >= best_prediction.mean_plddt:
+                            if recorder is not None:
+                                recorder.adopt(child, relaxed_pdb)
                             # See the note on the agent branch above: model_copy preserves
                             # affinity and backend_version, which the old field-by-field
                             # rebuild dropped on every relax.

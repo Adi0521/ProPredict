@@ -1,9 +1,11 @@
 """Best-effort capture lifecycle shared by Celery and Modal predictions."""
 
 import hashlib
+import io
 import json
 import logging
 import time
+import weakref
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -13,7 +15,7 @@ from typing import BinaryIO, Callable, Literal
 from uuid import UUID, uuid4
 
 import config
-from models.candidate_contract import Attempt, AttemptStatus, ResourceCost
+from models.candidate_contract import Attempt, AttemptStatus, Candidate, CandidateContract, ResourceCost
 from models.schemas import StructurePrediction
 from orchestrator.capture_store import ArtifactEntry, CaptureStore
 
@@ -26,21 +28,59 @@ class PendingAttempt:
     """Allocated before adapter execution so short-lived files get the correct owner."""
 
     store: CaptureStore
+    sequence: str | None
+    assembly: str = "A"
+    ligand: str | None = None
+    parent_id: UUID | None = None
     attempt_id: UUID = field(default_factory=uuid4)
-    artifact_count: int = 0
+    entries: list[ArtifactEntry] = field(default_factory=list)
     recording_errors: int = 0
 
     def preserve(self, source: BinaryIO, name: str, rank: int | None, kind: str, units: str) -> ArtifactEntry:
         ref = self.store.preserve(source, kind=kind, extension=name.rsplit(".", 1)[-1], units=units)
         entry = ArtifactEntry(attempt_id=self.attempt_id, output_rank=rank, source_name=name, artifact=ref)
         self.store.append_artifact(entry)
-        self.artifact_count += 1
+        self.entries.append(entry)
         return entry
 
     def link_embedded_confidence(self, entry: ArtifactEntry) -> None:
         ref = entry.artifact.model_copy(update={"artifact_type": "ca_b_factor", "units": "fraction"})
-        self.store.append_artifact(entry.model_copy(update={"artifact": ref}))
-        self.artifact_count += 1
+        confidence = entry.model_copy(update={"artifact": ref})
+        self.store.append_artifact(confidence)
+        self.entries.append(confidence)
+
+    def candidates(self, finished_at: datetime) -> list[Candidate]:
+        """Join by rank within this invocation only. Never infer parentage from a digest."""
+        if self.entries and not self.sequence:
+            raise ValueError("Cannot establish the candidate's source identity")
+        groups: dict[int | None, list[ArtifactEntry]] = {}
+        for entry in self.entries:
+            groups.setdefault(entry.output_rank, []).append(entry)
+
+        outputs = []
+        for rank, entries in groups.items():
+            structures = [e.artifact for e in entries if e.artifact.artifact_type == "structure"]
+            if not structures:
+                # Orphan evidence stays in the artifact journal for diagnostics.
+                continue
+            if len(structures) != 1:
+                raise ValueError("Ambiguous structure rank in captured invocation")
+            outputs.append(
+                Candidate(
+                    candidate_id=uuid4(),
+                    attempt_id=self.attempt_id,
+                    parent_candidate_id=self.parent_id,
+                    structure_hash=structures[0].sha256,
+                    structure_artifact=structures[0],
+                    output_rank=rank,
+                    sequence_identity=self.sequence,
+                    assembly_identity=self.assembly,
+                    ligand_identity=self.ligand,
+                    confidence_artifacts=tuple(e.artifact for e in entries if e.artifact.artifact_type != "structure"),
+                    created_at=finished_at,
+                )
+            )
+        return outputs
 
     def report_error(self, exc: Exception) -> None:
         self.recording_errors += 1
@@ -65,21 +105,52 @@ class CaptureRecorder:
     cache_write: str = "not_attempted"
     cache_source: str | None = None
     cached_run_id: str | None = None
+    attempts: list[Attempt] = field(default_factory=list)
+    candidates: list[Candidate] = field(default_factory=list)
+    current: Candidate | None = None
+    _current_pdb: str | None = field(default=None, repr=False)
+    # No private IDs on response objects. Guard against Python reusing an object ID.
+    _sources: dict[int, tuple[weakref.ReferenceType, Candidate]] = field(default_factory=dict, repr=False)
+
+    def select(self, prediction: StructurePrediction) -> None:
+        source = self._sources.get(id(prediction))
+        candidate = source[1] if source and source[0]() is prediction else None
+        self.adopt(candidate, prediction.structure_pdb)
+
+    def adopt(self, candidate: Candidate | None, pdb: str) -> None:
+        # A native CIF and the PDB passed to the next tool have different file hashes.
+        self.current = candidate
+        self._current_pdb = pdb if candidate is not None else None
+
+    def parent_for(self, pdb: str) -> Candidate | None:
+        return self.current if self._current_pdb == pdb else None
+
+    def snapshot(self) -> CandidateContract:
+        """Validate the lineage captured so far without declaring the run complete."""
+        return CandidateContract(
+            schema_version="1.0.0",
+            system_id=self.system_id,
+            run_id=self.run_id,
+            attempts=tuple(self.attempts),
+            candidates=tuple(self.candidates),
+            decisions=(),
+            created_at=datetime.now(timezone.utc),
+        )
 
     def record_attempt(
         self,
         pending: PendingAttempt,
         backend: str,
-        seed: int,
+        seed: int | None,
         started_at: datetime,
         start: float,
         prediction: StructurePrediction | None,
         error: BaseException | None,
         settings: Callable[[], dict],
-    ) -> None:
+    ) -> Candidate | None:
         """Never let accounting failures replace the backend result or exception."""
         self.attempt_count += 1
-        self.artifact_count += pending.artifact_count
+        self.artifact_count += len(pending.entries)
         self.recording_errors += pending.recording_errors
         try:
             elapsed = time.monotonic() - start
@@ -88,7 +159,7 @@ class CaptureRecorder:
             fingerprint = json.dumps([backend, settings()], sort_keys=True)
             status = AttemptStatus.SUCCEEDED
             if error is not None:
-                status = AttemptStatus.PARTIAL if pending.artifact_count else AttemptStatus.FAILED
+                status = AttemptStatus.PARTIAL if pending.entries else AttemptStatus.FAILED
             attempt = Attempt(
                 attempt_id=pending.attempt_id,
                 run_id=self.run_id,
@@ -104,9 +175,23 @@ class CaptureRecorder:
                 failure_reason=type(error).__name__ if error is not None else None,
             )
             self.store.append_attempt(attempt)
+            self.attempts.append(attempt)
+            outputs = pending.candidates(attempt.finished_at)
+            if status == AttemptStatus.SUCCEEDED and not outputs and not pending.recording_errors:
+                raise ValueError("Successful call has no captured structure")
+            primary = None
+            for candidate in outputs:
+                self.store.append_candidate(candidate)
+                self.candidates.append(candidate)
+                if candidate.output_rank in (None, 0) and status == AttemptStatus.SUCCEEDED:
+                    primary = candidate
+            if primary is not None and prediction is not None:
+                self._sources[id(prediction)] = (weakref.ref(prediction), primary)
+            return primary
         except Exception as exc:
             self.recording_errors += 1
             logger.warning("Candidate capture %s attempt recording failed (%s)", self.capture_id, type(exc).__name__)
+            return None
 
     def write_state(self, outcome: RunOutcome | None = None) -> None:
         # A terminal prediction is independent of whether a replayable contract exists.
@@ -117,6 +202,7 @@ class CaptureRecorder:
             "shadow_requested": self.shadow_requested,
             "system_id": self.system_id,
             "attempt_count": self.attempt_count,
+            "candidate_count": len(self.candidates),
             "artifact_count": self.artifact_count,
             "recording_errors": self.recording_errors,
             "cache_lookup": self.cache_lookup,
@@ -138,6 +224,44 @@ class CaptureRecorder:
 active_capture: ContextVar[CaptureRecorder | None] = ContextVar("active_capture", default=None)
 
 
+def note_selection(prediction: StructurePrediction) -> None:
+    """Follow the live choice without changing it or guessing a match by file hash."""
+    recorder = active_capture.get()
+    if recorder is not None:
+        recorder.select(prediction)
+
+
+def capture_relaxation(transform: Callable[[str], tuple[str, float]], pdb: str) -> tuple[str, float, Candidate | None]:
+    """Keep the original output and a separate child even if the live loop rejects the child."""
+    recorder = active_capture.get()
+    if recorder is None:
+        updated, score = transform(pdb)
+        return updated, score, None
+
+    parent = recorder.parent_for(pdb)
+    pending = PendingAttempt(recorder.store, sequence=None)
+    if parent is not None:
+        pending.sequence = parent.sequence_identity
+        pending.assembly = parent.assembly_identity
+        pending.ligand = parent.ligand_identity
+        pending.parent_id = parent.candidate_id
+    started_at = datetime.now(timezone.utc)
+    start = time.monotonic()
+    error = None
+    try:
+        updated, score = transform(pdb)
+        try:
+            pending.preserve(io.BytesIO(updated.encode()), "relaxed.pdb", None, "structure", "angstrom")
+        except Exception as exc:
+            pending.report_error(exc)
+    except BaseException as exc:
+        error = exc
+        raise
+    finally:
+        child = recorder.record_attempt(pending, "rosetta_relax", None, started_at, start, None, error, dict)
+    return updated, score, child
+
+
 def record_backend(backend: str, settings: Callable[[], dict] = dict):
     """Wrap a single invocation, inside any retry loop and outside adapter parsing."""
 
@@ -151,7 +275,7 @@ def record_backend(backend: str, settings: Callable[[], dict] = dict):
             recorder = active_capture.get()
             if recorder is None:
                 return function(*args, **kwargs)
-            pending = PendingAttempt(recorder.store)
+            pending = PendingAttempt(recorder.store, sequence=args[0] if args else kwargs.get("sequence"))
             token = active_attempt.set(pending)
             started_at = datetime.now(timezone.utc)
             start = time.monotonic()

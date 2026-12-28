@@ -28,6 +28,7 @@ from config import (
 from models.schemas import PostProcessingResult, StructurePrediction
 from orchestrator.backends.boltz import call_boltz
 from orchestrator.backends.esmfold import call_esmfold_api
+from orchestrator.capture import active_capture, capture_relaxation, note_selection
 from orchestrator.mutation_scan import score_candidate_mutations
 from orchestrator.mutation_search import score_only_oracle, search_and_validate
 from orchestrator.scoring import compute_post_processing, count_clashes
@@ -358,7 +359,10 @@ def _execute_agent_tool(
         if not ROSETTA_ENABLED:
             return json.dumps({"error": "ROSETTA_ENABLED=False — cannot run relax"})
         try:
-            relaxed_pdb, score = run_rosetta_relax(state["current_pdb"])
+            relaxed_pdb, score, child = capture_relaxation(run_rosetta_relax, state["current_pdb"])
+            recorder = active_capture.get()
+            if recorder is not None:
+                recorder.adopt(child, relaxed_pdb)
             state["current_pdb"] = relaxed_pdb
             state["rosetta_energy"] = score
             state["num_clashes"] = count_clashes(state["current_pdb"])
@@ -428,6 +432,7 @@ def _execute_agent_tool(
             if not preds:
                 return json.dumps({"error": "All Boltz-2 seeds failed"})
             best = max(preds, key=lambda p: p.mean_plddt)
+            note_selection(best)
             state["current_pdb"] = best.structure_pdb
             state["plddt_scores"] = best.plddt_scores
             state["mean_plddt"] = best.mean_plddt
@@ -613,6 +618,7 @@ def _execute_agent_tool(
             return json.dumps({"error": f"re-prediction failed, mutation not applied: {e}"})
 
         state["sequence"] = mutated_seq
+        note_selection(pred)
         state["current_pdb"] = pred.structure_pdb
         state["plddt_scores"] = pred.plddt_scores
         state["mean_plddt"] = pred.mean_plddt
@@ -671,6 +677,7 @@ def run_agent_refinement(
         return compute_post_processing(prediction), None
 
     num_clashes = count_clashes(prediction.structure_pdb)
+    note_selection(prediction)
 
     state: Dict[str, Any] = {
         "current_pdb": prediction.structure_pdb,

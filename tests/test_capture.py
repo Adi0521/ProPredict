@@ -302,3 +302,25 @@ def test_raw_remote_bytes_preserved_across_cache_miss(root, remote):
     assert stored.read_bytes() == remote.return_value.content
     assert manifest(root)["artifact_count"] == 2
     assert manifest(root)["recording_errors"] == 0
+
+
+@pytest.mark.parametrize("adopted", [False, True])
+def test_fixed_path_records_relaxation_even_if_rejected(root, remote, monkeypatch, adopted):
+    from models.candidate_contract import Candidate
+
+    monkeypatch.setattr(tasks, "ROSETTA_ENABLED", True)
+    monkeypatch.setattr(tasks, "REFINEMENT_MAX_ITERATIONS", 1)
+    monkeypatch.setattr(scoring, "PLDDT_ACCEPT_THRESHOLD", 95.0)
+    initial = remote.return_value.text
+    updated = initial.replace("0.90", "0.99" if adopted else "0.50")
+    monkeypatch.setattr(tasks, "run_rosetta_relax", lambda _: (updated, -1.0))
+    result = tasks._run_prediction_core({"sequence": "A"})
+    assert result["ensemble_result"]["structure_pdb"] == (updated if adopted else initial)
+    (path,) = root.glob("*/candidates.jsonl")
+    original, child = [Candidate.model_validate_json(line) for line in path.read_text().splitlines()]
+    assert child.parent_candidate_id == original.candidate_id
+    assert child.attempt_id != original.attempt_id
+    assert child.confidence_artifacts == ()
+    child.structure_artifact.verify_bytes(updated.encode())
+    assert manifest(root)["candidate_count"] == 2
+    assert manifest(root)["recording_errors"] == 0

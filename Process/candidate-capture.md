@@ -125,3 +125,46 @@ whitespace checks passed.
 python -m pytest -q tests/test_capture*.py tests/test_boltz.py tests/test_esmfold_local.py tests/test_orchestrator.py tests/test_candidate_contract*.py tests/test_agent.py -k "not integration"
 python -m pytest -q tests/test_boltz.py
 ```
+
+## Step 7 · Candidate lineage · December 28, 2026
+
+The [recorder](../orchestrator/capture.py) groups artifact references by
+attempt and output rank. It appends one v1 Candidate per unambiguous structure
+to `candidates.jsonl`. Identical bytes can back distinct candidates. Each
+candidate keeps the confidence references from its own group. Evidence without
+a structure stays in the artifact journal. Partial results remain inspectable
+and are excluded from selection by the existing contract.
+
+Identity fields describe what the adapter was asked to produce. They do not
+verify the file's chemical contents. ESMFold declares a single protein chain
+and no ligand. Boltz uses the chain IDs and ligand strings in its actual input.
+Multiple chain IDs are comma-separated and multiple ligand strings are stored
+as an ordered JSON array. A fresh backend call starts a new root, even if a
+prior call produced identical coordinates.
+
+The fixed loop and agent identify the current output by its prediction object.
+A weak reference distinguishes separate objects with identical fields without
+keeping their coordinates in memory after use. For Boltz the candidate hash
+covers the native CIF. The corresponding PDB is the live representation used
+to check the next transformation input.
+
+A relaxation creates a separate attempt. Its output is a child of the current
+candidate only when the input matches the selected representation. The child
+has its own digest and no inherited confidence. A rejected child remains in
+the journal while its parent stays current. A missing or mismatched parent
+keeps the artifact and reports a recording error. An incomplete capture with
+a successful call but no candidate cannot form a valid v1 snapshot.
+
+The recorder can validate an in-memory snapshot. The test suite also exports
+a snapshot and checks it through the existing offline reader. Runtime contract
+publication, decision history and shadow policy execution remain pending.
+The public response, including legacy scoring behavior, is unchanged.
+
+### Verification
+
+The [artifact tests](../tests/test_capture_artifacts.py) cover duplicate
+content, multiple ranks, confidence ownership, repeated transformations,
+unknown parents and adapter errors. The [runtime tests](../tests/test_capture.py)
+exercise both adoption and rejection in the fixed path. The Step 6 test
+commands passed 190 tests with three integrations deselected. The separate
+Boltz run passed 24 tests with two GPU skips. Ruff and whitespace checks passed.

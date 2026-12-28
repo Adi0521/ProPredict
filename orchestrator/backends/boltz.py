@@ -35,11 +35,18 @@ _OUTPUTS = (
 )
 
 
-def _capture_outputs(out_dir: str) -> None:
+def _capture_outputs(out_dir: str, boltz_input: dict) -> None:
     attempt = active_attempt.get()
     if attempt is None:
         return
     try:
+        # Identities are declarations from this invocation, not the outer request.
+        protein, *others = boltz_input["sequences"]
+        chains = protein["protein"]["id"]
+        attempt.assembly = chains if isinstance(chains, str) else ",".join(chains)
+        ligands = [entity["ligand"]["smiles"] for entity in others]
+        if ligands:
+            attempt.ligand = ligands[0] if len(ligands) == 1 else json.dumps(ligands, separators=(",", ":"))
         root = Path(out_dir)
         for path in sorted(root.rglob("*")):
             if "predictions" not in path.relative_to(root).parts or path.is_symlink():
@@ -251,7 +258,7 @@ def call_boltz(
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
         finally:
             # Timeouts and nonzero exits can leave usable diagnostic files behind.
-            _capture_outputs(out_dir)
+            _capture_outputs(out_dir, boltz_input)
         if proc.returncode != 0:
             raise RuntimeError(f"Boltz-2 failed (exit {proc.returncode}): {proc.stderr[-2000:]}")
 
