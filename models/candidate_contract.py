@@ -1,0 +1,164 @@
+"""Versioned prediction records shared by runtime capture and offline readers.
+
+The public API models live in models.schemas. Experimental labels are kept
+outside these records. Artifact digests refer to the exact stored file bytes.
+"""
+
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, model_validator
+
+
+def _as_utc(value: datetime) -> datetime:
+    return value.astimezone(timezone.utc)
+
+
+UtcTimestamp = Annotated[AwareDatetime, AfterValidator(_as_utc)]
+Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+Measurement = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
+
+
+class _Record(BaseModel):
+    # Tuples preserve JSON arrays while keeping nested record collections immutable.
+    model_config = ConfigDict(frozen=True, extra="forbid", str_strip_whitespace=True, str_min_length=1)
+
+
+class ResourceCost(_Record):
+    """Totals per invocation. None means unmeasured, including on a failed call."""
+
+    wall_seconds: Measurement | None = None
+    cpu_seconds: Measurement | None = None
+    gpu_seconds: Measurement | None = None
+    peak_memory_bytes: int | None = Field(default=None, ge=0, strict=True)
+    cost_usd: Measurement | None = None
+
+
+class AttemptStatus(str, Enum):
+    SUCCEEDED = "succeeded"
+    PARTIAL = "partial"
+    FAILED = "failed"
+
+
+class Attempt(_Record):
+    """One finished invocation. A retry receives its own attempt ID."""
+
+    attempt_id: UUID
+    system_id: str
+    run_id: str
+    backend: str
+    backend_version: str | None = None
+    config_fingerprint: str
+    seed: int | None = Field(default=None, strict=True)
+    cache_source: str | None = None
+    status: AttemptStatus
+    failure_reason: str | None = None
+    started_at: UtcTimestamp
+    finished_at: UtcTimestamp
+    cost: ResourceCost
+
+    @model_validator(mode="after")
+    def _check_completion(self) -> "Attempt":
+        if self.finished_at < self.started_at:
+            raise ValueError("finished_at precedes started_at")
+        if self.status in (AttemptStatus.PARTIAL, AttemptStatus.FAILED) and self.failure_reason is None:
+            raise ValueError("Partial and failed attempts require a failure_reason")
+        return self
+
+
+class ArtifactReference(_Record):
+    """A preserved artifact, addressable by URI or relative fixture path."""
+
+    artifact_type: str
+    uri: str
+    sha256: Sha256
+    format: str
+    units: str | None = None
+
+
+class Candidate(_Record):
+    """One output and its original evidence. Copies may share an artifact digest."""
+
+    candidate_id: UUID
+    attempt_id: UUID
+    parent_candidate_id: UUID | None = None
+    structure_hash: Sha256
+    structure_artifact: ArtifactReference
+    output_rank: int | None = Field(default=None, ge=0, strict=True)
+    sequence_identity: str
+    assembly_identity: str
+    ligand_identity: str | None = None
+    confidence_artifacts: tuple[ArtifactReference, ...]
+    created_at: UtcTimestamp
+
+    @model_validator(mode="after")
+    def _check_identity(self) -> "Candidate":
+        if self.parent_candidate_id == self.candidate_id:
+            raise ValueError("A candidate cannot be its own parent")
+        if self.structure_hash != self.structure_artifact.sha256:
+            raise ValueError("structure_hash must match structure_artifact.sha256")
+        return self
+
+
+class DecisionOutcome(str, Enum):
+    SUPPORTED_WITHIN_SCOPE = "supported_within_scope"
+    ADDITIONAL_ACTION = "additional_action"
+    UNRESOLVED = "unresolved"
+    INVALID = "invalid"
+
+
+class Finding(_Record):
+    code: str
+    candidate_id: UUID | None = None
+    severity: Literal["info", "warning", "error"]
+    message: str
+
+
+class SkippedStage(_Record):
+    stage: str
+    reason_code: str
+    message: str
+
+
+class Decision(_Record):
+    """One policy evaluation. Shadow decisions do not influence live execution."""
+
+    decision_id: UUID
+    system_id: str
+    run_id: str
+    policy_name: str
+    policy_version: str
+    policy_fingerprint: str
+    considered_candidate_ids: tuple[UUID, ...]
+    selected_candidate_id: UUID | None = None
+    outcome: DecisionOutcome
+    findings: tuple[Finding, ...]
+    skipped_stages: tuple[SkippedStage, ...]
+    reason: str
+    shadow_mode: StrictBool
+    created_at: UtcTimestamp
+
+    @model_validator(mode="after")
+    def _check_selection(self) -> "Decision":
+        considered = set(self.considered_candidate_ids)
+        if len(considered) != len(self.considered_candidate_ids):
+            raise ValueError("Duplicate considered candidate ID")
+        if self.selected_candidate_id is not None and self.selected_candidate_id not in considered:
+            raise ValueError("Selected candidate must be among the considered candidates")
+        if self.outcome == DecisionOutcome.SUPPORTED_WITHIN_SCOPE and self.selected_candidate_id is None:
+            raise ValueError("A supported decision requires a selected candidate")
+        return self
+
+
+class CandidateContract(_Record):
+    """Snapshot of one run for one system. The version is required on read."""
+
+    schema_version: Literal["1.0.0"]
+    run_id: str
+    system_id: str
+    attempts: tuple[Attempt, ...]
+    candidates: tuple[Candidate, ...]
+    decisions: tuple[Decision, ...]
+    created_at: UtcTimestamp
