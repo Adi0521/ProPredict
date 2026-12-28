@@ -1,0 +1,12 @@
+{
+  "sequence_identity": "seq-A",
+  "assembly_identity": "assembly-A",
+  "ligand_identity": null,
+  "points": [
+    [
+      0,
+      0,
+      0
+    ]
+  ]
+}

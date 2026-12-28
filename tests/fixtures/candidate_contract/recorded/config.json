@@ -1,0 +1,27 @@
+{
+  "build": {
+    "version": "2.2.1",
+    "commit": "b1ebfc46ecf57f5414e0d1a6f9027bbb122c53bc",
+    "label": "2.2.1@b1ebfc46ecf5"
+  },
+  "command": [
+    "boltz",
+    "predict",
+    "input.yaml",
+    "--out_dir",
+    "output",
+    "--diffusion_samples",
+    "1",
+    "--sampling_steps",
+    "50",
+    "--seed",
+    "0"
+  ],
+  "request": {
+    "sequence_identity": "MKTAYIAKQRQISFVKSHFSRQDILDLWQYVQG",
+    "assembly_identity": "A",
+    "ligand_identity": "CCO"
+  },
+  "msa": "empty",
+  "affinity": false
+}
