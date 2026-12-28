@@ -37,6 +37,7 @@ out.tar.gz
 *.gro
 
 # ---- Local run artifacts (outputs, not read at runtime) ----
+captures/
 # Listed by name rather than `*.pdb`: benchmarks/epistasis_structures/ has a tracked PDB.
 result.pdb
 myprotein.pdb

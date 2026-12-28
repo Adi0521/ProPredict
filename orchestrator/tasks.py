@@ -37,6 +37,7 @@ from orchestrator.backends.esmfold import (
     call_esmfold_api,
 )
 from orchestrator.backends.stubs import call_openfold, call_rosettafold2
+from orchestrator.capture import RunOutcome, finish_capture, start_capture
 from orchestrator.ensemble import align_and_compare_structures
 from orchestrator.progress import (
     STAGE_FINALIZING,
@@ -168,6 +169,8 @@ def _run_prediction_core(
 
     logger.info(f"Starting prediction task {run_id} (priority={priority})")
 
+    recorder = start_capture(run_id)
+    outcome: RunOutcome = "interrupted"
     try:
         cache_key = generate_cache_key(sequence, context, pipeline=priority)
 
@@ -176,7 +179,9 @@ def _run_prediction_core(
             cached = _get_redis().get(f"{REDIS_CACHE_PREFIX}{cache_key}")
             if cached:
                 logger.info(f"Cache hit for {run_id} (key {cache_key[:12]}…)")
-                return json.loads(cached)
+                cached_result = json.loads(cached)
+                outcome = "cache_hit"
+                return cached_result
         except Exception as e:
             logger.warning(f"Cache lookup failed: {e}")
 
@@ -443,9 +448,11 @@ def _run_prediction_core(
             logger.warning(f"Cache store failed: {e}")
 
         logger.info(f"Task {run_id} completed. Decision: {post_proc.decision}")
+        outcome = "completed"
         return result
 
     except Exception as e:
+        outcome = "failed"
         logger.error(f"Prediction task {run_id} failed: {e}", exc_info=True)
         return {
             "run_id": run_id,
@@ -455,6 +462,8 @@ def _run_prediction_core(
             "context": context,
             "created_at": datetime.utcnow().isoformat(),
         }
+    finally:
+        finish_capture(recorder, outcome)
 
 
 @app.task(bind=True, base=CallbackTask)

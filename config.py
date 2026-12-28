@@ -55,6 +55,11 @@ SIM_RG_DIVERGENCE_FACTOR = float(os.getenv("SIM_RG_DIVERGENCE_FACTOR", 3.0))  # 
 JOB_TIMEOUT_SECONDS = int(os.getenv("JOB_TIMEOUT_SECONDS", 600))
 ENSEMBLE_NUM_SEEDS = int(os.getenv("ENSEMBLE_NUM_SEEDS", 1))
 
+# Optional run capture. Shadow decisions require an active capture.
+CANDIDATE_CAPTURE_ENABLED = os.getenv("CANDIDATE_CAPTURE_ENABLED", "False") == "True"
+CANDIDATE_CAPTURE_DIR = os.getenv("CANDIDATE_CAPTURE_DIR", "./captures")
+CANDIDATE_SHADOW_ENABLED = CANDIDATE_CAPTURE_ENABLED and os.getenv("CANDIDATE_SHADOW_ENABLED", "False") == "True"
+
 # Iterative refinement: re-predict with new seeds / relax until accept or budget exhausted
 REFINEMENT_MAX_ITERATIONS = int(os.getenv("REFINEMENT_MAX_ITERATIONS", 10))
 REFINEMENT_PLDDT_PLATEAU_DELTA = float(os.getenv("REFINEMENT_PLDDT_PLATEAU_DELTA", 0.5))
