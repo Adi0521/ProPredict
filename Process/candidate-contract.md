@@ -33,7 +33,7 @@ bytes to detect file changes. The model does not fetch artifact URIs.
 | Versioned records and integrity checks | [Contract tests](../tests/test_candidate_contract.py) cover round trips, failures, invalid references, lineage and multiple ranks. | Passed |
 | Three attempts, one match, then zero when the complete output is removed | [Synthetic replay](../tests/fixtures/candidate_contract/README.md) retains the timeout. The incomplete output scores 0.94 and the matching output scores 0.72. The reader verifies both scores and file hashes. | Passed on synthetic data |
 | Shared recorded backend fixtures | The checkout contains no matched native structure and confidence files for this scenario. Synthetic JSON cannot establish that native artifacts were parsed correctly. | Open |
-| Offline labels stay outside runtime decisions | The schema rejects extra reference-label fields. The fixture replays a saved decision. No integrated runtime decision was executed twice with only the offline label changed. | Open |
+| Offline labels stay outside runtime decisions | [Reference isolation tests](../tests/test_candidate_contract_reference.py) run the fixed orchestrator twice with identical mocked producers and cache misses. Flipping one offline label changes the joined label while the selected ID, returned output and post-processing remain identical. | Passed for current fixed runtime |
 | Existing API compatibility | [HTTP tests](../tests/test_candidate_contract_api.py) use SQLite in memory and mocked Celery and Modal calls. They cover submission, status, legacy results, saved JSON and both download endpoints. | Passed in isolation |
 
 **Retained outputs.** `matching_candidates` returns all declared identity matches
@@ -42,6 +42,13 @@ and partial outputs can appear in findings and considered IDs, but selecting one
 invalidates the contract. A successful retry can share the same file digest.
 Eligibility here covers execution status and identity only. Artifact verification
 and scientific assessment remain separate. The fixture's decision is unresolved.
+
+**Label isolation.** The [offline join](../benchmarks/candidate_reference.py)
+checks system ID, candidate ID, digest and returned bytes after selection. The
+test discards the saved decision and maps each mock producer to one fixture ID.
+The legacy runtime picks the higher-scoring incomplete output on both calls.
+This verifies isolation and illustrates why the new eligibility check still
+needs runtime integration. Repeat the check when capture supplies IDs directly.
 
 ## Verification
 
@@ -53,16 +60,16 @@ writes them yet.
 Run from the repository root in the ProPredict environment.
 
 ```sh
-python -m pytest -q tests/test_candidate_contract.py tests/test_candidate_contract_api.py tests/test_boltz.py tests/test_orchestrator.py -k "not integration"
-ruff check models/candidate_contract.py tests/test_candidate_contract*.py
-ruff format --check models/candidate_contract.py tests/test_candidate_contract*.py
+python -m pytest -q tests/test_candidate_contract*.py tests/test_boltz.py tests/test_orchestrator.py -k "not integration"
+ruff check models/candidate_contract.py benchmarks/candidate_reference.py tests/test_candidate_contract*.py
+ruff format --check models/candidate_contract.py benchmarks/candidate_reference.py tests/test_candidate_contract*.py
 ```
 
-At `31b2e4d`, 115 tests passed and two GPU integration tests were deselected.
+After the eligibility and isolation checks, 123 tests passed and two GPU integration tests were deselected.
 Ruff passed both checks. This run used no live workers or persistent database.
 The separate `tests/test_api.py` suite clears its configured jobs table and was
 excluded.
 
-PR 1 still needs the recorded replay and reference-label independence check
+PR 1 still needs the recorded replay
 before it meets the audit's acceptance criteria. No pocket accuracy, policy
 performance or scientific validation follows from these software tests.
