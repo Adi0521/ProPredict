@@ -15,8 +15,9 @@ from typing import BinaryIO, Callable, Literal
 from uuid import UUID, uuid4
 
 import config
-from models.candidate_contract import Attempt, AttemptStatus, Candidate, CandidateContract, ResourceCost
-from models.schemas import StructurePrediction
+from models.candidate_contract import Attempt, AttemptStatus, Candidate, CandidateContract, Decision, ResourceCost
+from models.schemas import PostProcessingResult, StructurePrediction
+from orchestrator.capture_decisions import LiveTrace
 from orchestrator.capture_store import ArtifactEntry, CaptureStore
 
 logger = logging.getLogger(__name__)
@@ -107,20 +108,25 @@ class CaptureRecorder:
     cached_run_id: str | None = None
     attempts: list[Attempt] = field(default_factory=list)
     candidates: list[Candidate] = field(default_factory=list)
+    decisions: list[Decision] = field(default_factory=list)
+    trace: LiveTrace = field(default_factory=LiveTrace)
     current: Candidate | None = None
     _current_pdb: str | None = field(default=None, repr=False)
     # No private IDs on response objects. Guard against Python reusing an object ID.
     _sources: dict[int, tuple[weakref.ReferenceType, Candidate]] = field(default_factory=dict, repr=False)
 
-    def select(self, prediction: StructurePrediction) -> None:
+    def source_for(self, prediction: StructurePrediction) -> Candidate | None:
         source = self._sources.get(id(prediction))
-        candidate = source[1] if source and source[0]() is prediction else None
-        self.adopt(candidate, prediction.structure_pdb)
+        return source[1] if source and source[0]() is prediction else None
+
+    def select(self, prediction: StructurePrediction) -> None:
+        self.adopt(self.source_for(prediction), prediction.structure_pdb)
 
     def adopt(self, candidate: Candidate | None, pdb: str) -> None:
         # A native CIF and the PDB passed to the next tool have different file hashes.
         self.current = candidate
         self._current_pdb = pdb if candidate is not None else None
+        self.trace.consider(candidate)
 
     def parent_for(self, pdb: str) -> Candidate | None:
         return self.current if self._current_pdb == pdb else None
@@ -133,9 +139,35 @@ class CaptureRecorder:
             run_id=self.run_id,
             attempts=tuple(self.attempts),
             candidates=tuple(self.candidates),
-            decisions=(),
+            decisions=tuple(self.decisions),
             created_at=datetime.now(timezone.utc),
         )
+
+    def record_decision(
+        self,
+        stage: str,
+        reason: str,
+        post: PostProcessingResult | None = None,
+        *,
+        more_work: bool = False,
+        threshold_mean: float | None = None,
+    ) -> None:
+        try:
+            decision = self.trace.decision(
+                self.run_id,
+                self.system_id,
+                self.current if post is not None else None,
+                stage,
+                reason,
+                post,
+                more_work,
+                threshold_mean,
+            )
+            self.store.append_decision(decision)
+            self.decisions.append(decision)
+        except Exception as exc:
+            self.recording_errors += 1
+            logger.warning("Candidate capture %s decision recording failed (%s)", self.capture_id, type(exc).__name__)
 
     def record_attempt(
         self,
@@ -176,6 +208,10 @@ class CaptureRecorder:
             )
             self.store.append_attempt(attempt)
             self.attempts.append(attempt)
+            if status != AttemptStatus.SUCCEEDED:
+                self.trace.observe(
+                    "attempt_" + status.value, f"{backend} attempt {attempt.attempt_id} was {status.value}.", "warning"
+                )
             outputs = pending.candidates(attempt.finished_at)
             if status == AttemptStatus.SUCCEEDED and not outputs and not pending.recording_errors:
                 raise ValueError("Successful call has no captured structure")
@@ -203,6 +239,7 @@ class CaptureRecorder:
             "system_id": self.system_id,
             "attempt_count": self.attempt_count,
             "candidate_count": len(self.candidates),
+            "decision_count": len(self.decisions),
             "artifact_count": self.artifact_count,
             "recording_errors": self.recording_errors,
             "cache_lookup": self.cache_lookup,
@@ -224,10 +261,12 @@ class CaptureRecorder:
 active_capture: ContextVar[CaptureRecorder | None] = ContextVar("active_capture", default=None)
 
 
-def note_selection(prediction: StructurePrediction) -> None:
+def note_selection(prediction: StructurePrediction, considered: list[StructurePrediction] | None = None) -> None:
     """Follow the live choice without changing it or guessing a match by file hash."""
     recorder = active_capture.get()
     if recorder is not None:
+        for item in considered or ():
+            recorder.trace.consider(recorder.source_for(item))
         recorder.select(prediction)
 
 
@@ -321,6 +360,11 @@ def start_capture(run_id: str, sequence: str = "", context: dict | None = None) 
 def finish_capture(recorder: CaptureRecorder | None, outcome: RunOutcome) -> None:
     if recorder is None:
         return
+    if outcome == "cache_hit":
+        recorder.trace.skip("pipeline", "cache_hit", "Reused the cached response without a fresh prediction.")
+        recorder.record_decision(outcome, "Returned a cached result without making a new selection.")
+    elif outcome in ("failed", "interrupted"):
+        recorder.record_decision(outcome, f"Run {outcome} before a final response was available.")
     try:
         recorder.write_state(outcome)
     except Exception as exc:

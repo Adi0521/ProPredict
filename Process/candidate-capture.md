@@ -168,3 +168,33 @@ unknown parents and adapter errors. The [runtime tests](../tests/test_capture.py
 exercise both adoption and rejection in the fixed path. The Step 6 test
 commands passed 190 tests with three integrations deselected. The separate
 Boltz run passed 24 tests with two GPU skips. Ruff and whitespace checks passed.
+
+## Step 8 · Live decisions and skipped stages · December 28, 2026
+
+The [recorder](../orchestrator/capture.py) appends validated v1 decisions to
+`decisions.jsonl` and counts successful writes in the manifest. Each entry
+freezes the candidates considered so far, the current selection, the policy
+fingerprint, findings and reasons for skipped stages. Stored ranks that the
+live pipeline never saw stay out of the considered list. Cache hits and
+terminal failures record no new selection.
+
+The fixed path records the initial threshold check, each reassessment and
+the final result. This preserves the original choice when validation later
+escalates it. The agent path records the final result and distinguishes an
+explicit decision, an implicit escalation and a fallback to threshold scoring.
+Raw agent reasoning and exception messages stay out of the journal.
+
+The [decision mapping](../orchestrator/capture_decisions.py) preserves
+`live_accept`, `live_refine` and `live_escalate` as findings. The contract
+outcome is `additional_action` when another fixed iteration is planned and
+`unresolved` otherwise. A legacy acceptance establishes no pocket reliability
+claim. All entries are live. Shadow execution and runtime publication of
+`contract.json` remain pending.
+
+### Verification
+
+The Step 6 commands passed 199 tests with three integrations deselected.
+The separate Boltz run passed 24 tests with two GPU skips. Repository-wide
+Ruff checks and the whitespace check passed. Tests cover score and threshold
+differences, skipped stages, agent fallback, later escalation, write failures
+and replay of a test-only snapshot containing identical files across ranks.

@@ -11,7 +11,7 @@ import pytest
 import config
 from benchmarks.candidate_replay import load_verified_record
 from models.candidate_contract import Attempt, Candidate
-from models.schemas import StructurePrediction
+from models.schemas import PostProcessingResult, StructurePrediction
 from orchestrator import capture
 from orchestrator.backends import boltz, esmfold
 from orchestrator.capture_store import ArtifactEntry
@@ -117,6 +117,13 @@ def test_every_rank_survives_cleanup_and_duplicate_content(recorder, monkeypatch
         capture.note_selection(prediction)
         assert recorder.current.attempt_id == attempt.attempt_id
         assert recorder.current.output_rank == 0
+    recorder.record_decision(
+        "final", "Fixture selection.", PostProcessingResult(num_clashes=0, score=70, decision="accept")
+    )
+    snapshot = recorder.snapshot()
+    (decision,) = snapshot.decisions
+    assert decision.considered_candidate_ids == tuple(c.candidate_id for c in snapshot.candidates if c.output_rank == 0)
+    assert decision.selected_candidate_id == recorder.current.candidate_id
     # Exercise the existing offline reader on a test-only export.
     (recorder.store.directory / "contract.json").write_text(snapshot.model_dump_json())
     assert load_verified_record(recorder.store.directory) == snapshot

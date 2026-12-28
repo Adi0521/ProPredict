@@ -2,14 +2,17 @@
 
 import json
 import runpy
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import UUID
 
 import pytest
 
 import config
+from models.candidate_contract import Decision
 from models.schemas import StructurePrediction
 from orchestrator import capture, scoring, tasks
 
@@ -55,6 +58,21 @@ def manifest(root):
     return data
 
 
+def decisions(root):
+    (path,) = root.glob("*/decisions.jsonl")
+    rows = [Decision.model_validate_json(line) for line in path.read_text().splitlines()]
+    assert len(rows) == manifest(root)["decision_count"]
+    return rows
+
+
+def codes(row):
+    return {finding.code for finding in row.findings}
+
+
+def skips(row):
+    return {item.stage: item.reason_code for item in row.skipped_stages}
+
+
 @pytest.mark.parametrize("enabled,shadow", [(None, None), ("False", "True"), ("True", "True")])
 def test_flags(monkeypatch, enabled, shadow):
     monkeypatch.setattr("dotenv.load_dotenv", lambda **kwargs: None)
@@ -88,6 +106,9 @@ def test_disabled_and_enabled_have_same_response_and_progress(root, cache, monke
     assert data["run_outcome"] == "completed"
     assert data["status"] == "incomplete"
     assert "secret.invalid" not in json.dumps(data)
+    initial, final = decisions(root)
+    assert "untracked_selection" in codes(initial)
+    assert not initial.shadow_mode and not final.shadow_mode
 
 
 def test_cache_hit_records_current_request_and_preserves_cached_result(root, cache):
@@ -109,6 +130,10 @@ def test_cache_hit_records_current_request_and_preserves_cached_result(root, cac
     assert data["cached_run_id"] == "previous"
     assert data["attempt_count"] == 0
     assert not list(root.glob("*/attempts.jsonl"))
+    (row,) = decisions(root)
+    assert row.policy_name == "runtime"
+    assert row.selected_candidate_id is None and row.considered_candidate_ids == ()
+    assert skips(row) == {"pipeline": "cache_hit"}
 
 
 def test_backend_failure_finalizes_without_copying_exception(root, cache):
@@ -119,6 +144,9 @@ def test_backend_failure_finalizes_without_copying_exception(root, cache):
     assert data["run_outcome"] == "failed"
     assert data["run_id"] == result["run_id"]
     assert "private backend details" not in json.dumps(data)
+    (row,) = decisions(root)
+    assert "failed" in codes(row) and row.selected_candidate_id is None
+    assert "private backend details" not in row.model_dump_json()
 
 
 def test_interruption_is_propagated(root, cache):
@@ -126,6 +154,8 @@ def test_interruption_is_propagated(root, cache):
     with pytest.raises(KeyboardInterrupt):
         tasks._run_prediction_core({"sequence": "A"})
     assert manifest(root)["run_outcome"] == "interrupted"
+    (row,) = decisions(root)
+    assert "interrupted" in codes(row)
 
 
 def test_concurrent_reused_run_id_isolated(root):
@@ -203,6 +233,7 @@ def test_remote_retry_counts_each_call_once(root, remote):
     assert first.cost.wall_seconds >= 0 and second.cost.wall_seconds >= 0
     assert first.cost.gpu_seconds is None
     assert manifest(root)["attempt_count"] == remote.call_count == 2
+    assert "attempt_failed" in codes(decisions(root)[0])
     assert capture.active_capture.get() is None
     for item in (first, second):
         assert "private failure" not in item.model_dump_json()
@@ -324,3 +355,120 @@ def test_fixed_path_records_relaxation_even_if_rejected(root, remote, monkeypatc
     child.structure_artifact.verify_bytes(updated.encode())
     assert manifest(root)["candidate_count"] == 2
     assert manifest(root)["recording_errors"] == 0
+    first, reassessed, final = decisions(root)
+    assert first.outcome == "additional_action"
+    assert first.considered_candidate_ids == (original.candidate_id,)
+    assert first.selected_candidate_id == original.candidate_id
+    assert "refinement" in codes(reassessed)
+    assert reassessed.considered_candidate_ids == (original.candidate_id, child.candidate_id)
+    assert ("plateau" in codes(reassessed)) is (not adopted)
+    expected = child.candidate_id if adopted else original.candidate_id
+    assert reassessed.selected_candidate_id == final.selected_candidate_id == expected
+    assert final.outcome == "unresolved"
+
+
+def test_live_decisions_validate_and_distinguish_threshold_input_from_score(root, remote, monkeypatch):
+    snapshots = []
+    finish = tasks.finish_capture
+
+    def collect(recorder, outcome):
+        finish(recorder, outcome)
+        snapshots.append(recorder.snapshot())
+
+    monkeypatch.setattr(tasks, "finish_capture", collect)
+    monkeypatch.setattr(scoring, "count_clashes", lambda _: 4)
+    result = tasks._run_prediction_core({"sequence": "A"})
+    assert result["post_processing"]["score"] == 70
+    assert result["post_processing"]["decision"] == "accept"
+    initial, final = decisions(root)
+    (snapshot,) = snapshots
+    assert snapshot.decisions == (initial, final)
+    assert initial.selected_candidate_id == final.selected_candidate_id == snapshot.candidates[0].candidate_id
+    assert initial.policy_name == final.policy_name == "legacy_fixed"
+    assert initial.policy_fingerprint == final.policy_fingerprint
+    assert initial.outcome == final.outcome == "unresolved"
+    assert {"initial", "live_accept", "threshold_input"} <= codes(initial)
+    assert "mean pLDDT 90.0, accept threshold 75" in initial.model_dump_json()
+    assert skips(initial)["agent"] == "disabled"
+    assert skips(initial)["comparison"] == "single_backend"
+    assert skips(initial)["refinement"] == "accepted"
+    assert "simulation" not in skips(initial)
+    assert skips(final)["simulation"] == "not_requested"
+
+
+@pytest.mark.parametrize(
+    "event,decision",
+    [("simulation_validation_failed", "escalate"), ("simulation_failed", "accept"), ("simulation_completed", "accept")],
+)
+def test_final_decision_preserves_initial_history(root, remote, monkeypatch, event, decision):
+    monkeypatch.setattr(tasks, "OPENMM_ENABLED", True)
+    run = Mock(return_value={"potential_energy": 1.0})
+    if event == "simulation_failed":
+        run.side_effect = RuntimeError("private failure")
+    monkeypatch.setattr(tasks, "run_openmm_simulation", run)
+    reason = "private reason" if event == "simulation_validation_failed" else None
+    monkeypatch.setattr(tasks, "validate_simulation_metrics", lambda _: reason)
+    result = tasks._run_prediction_core({"sequence": "A", "context": {"ligands": [{"name": "fixture"}]}})
+    assert result["post_processing"]["decision"] == decision
+    initial, final = decisions(root)
+    assert "live_accept" in codes(initial) and event not in codes(initial)
+    assert {event, "final", f"live_{decision}"} <= codes(final)
+    assert "simulation" not in skips(final)
+    assert "private" not in final.model_dump_json()
+
+
+@pytest.mark.parametrize("mode", ["unconfigured", "terminal", "end_turn"])
+def test_agent_decision_records_actual_policy_and_omits_reasoning(root, remote, monkeypatch, mode):
+    from orchestrator import agent
+
+    monkeypatch.setattr(tasks, "AGENT_ENABLED", True)
+    monkeypatch.setattr(agent, "AGENT_API_KEY", "" if mode == "unconfigured" else "private key")
+    monkeypatch.setattr(agent, "count_clashes", lambda _: 0)
+    sdk = Mock()
+    monkeypatch.setitem(sys.modules, "anthropic", sdk)
+    block = SimpleNamespace(type="tool_use", name="accept_structure", input={"reasoning": "private reasoning"}, id="1")
+    sdk.Anthropic.return_value.messages.create.return_value = SimpleNamespace(
+        stop_reason="end_turn" if mode == "end_turn" else "tool_use", content=[] if mode == "end_turn" else [block]
+    )
+    result = tasks._run_prediction_core({"sequence": "A"})
+    assert result["status"] == "completed"
+    (row,) = decisions(root)
+    assert row.selected_candidate_id is not None
+    assert skips(row)["fixed_loop"] == "agent_enabled"
+    assert "private" not in row.model_dump_json()
+    if mode == "unconfigured":
+        assert row.policy_name == "legacy_fixed"
+        assert skips(row)["agent"] == "unconfigured"
+        assert skips(row)["simulation"] == "agent_fallback"
+        assert {"live_accept", "threshold_input"} <= codes(row)
+        sdk.Anthropic.assert_not_called()
+    else:
+        assert row.policy_name == "legacy_agent"
+        assert skips(row)["simulation"] == "not_requested"
+        expected = {"agent_terminal", "live_accept"} if mode == "terminal" else {"agent_no_decision", "live_escalate"}
+        assert expected <= codes(row)
+
+
+def test_no_budget_preserves_live_refine_without_promising_another_iteration(root, remote, monkeypatch):
+    monkeypatch.setattr(scoring, "PLDDT_ACCEPT_THRESHOLD", 95)
+    monkeypatch.setattr(scoring, "PLDDT_REFINE_THRESHOLD", 80)
+    monkeypatch.setattr(tasks, "REFINEMENT_MAX_ITERATIONS", 0)
+    monkeypatch.setattr(tasks, "OPENMM_ENABLED", False)
+    monkeypatch.setattr(tasks, "GROMACS_ENABLED", False)
+    result = tasks._run_prediction_core({"sequence": "A", "context": {"ligands": [{"name": "fixture"}]}})
+    assert result["post_processing"]["decision"] == "refine"
+    initial, final = decisions(root)
+    assert initial.outcome == final.outcome == "unresolved"
+    assert "live_refine" in codes(initial)
+    assert skips(initial)["refinement"] == "budget"
+    assert skips(final)["simulation"] == "disabled"
+
+
+def test_decision_write_failure_isolated(root, remote, monkeypatch, caplog):
+    monkeypatch.setattr(capture.CaptureStore, "append_decision", Mock(side_effect=OSError("private path")))
+    result = tasks._run_prediction_core({"sequence": "A"})
+    assert result["status"] == "completed"
+    data = manifest(root)
+    assert data["decision_count"] == 0 and data["recording_errors"] == 2
+    assert "decision recording failed" in caplog.text
+    assert "private path" not in caplog.text

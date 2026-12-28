@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, NonNegativeInt
 
-from models.candidate_contract import ArtifactReference, Attempt, Candidate
+from models.candidate_contract import ArtifactReference, Attempt, Candidate, Decision
 
 
 class ArtifactEntry(BaseModel):
@@ -76,6 +76,10 @@ class CaptureStore:
     def append_candidate(self, candidate: Candidate) -> None:
         with (self.directory / "candidates.jsonl").open("a", encoding="utf-8") as stream:
             stream.write(candidate.model_dump_json() + "\n")
+
+    def append_decision(self, decision: Decision) -> None:
+        with (self.directory / "decisions.jsonl").open("a", encoding="utf-8") as stream:
+            stream.write(decision.model_dump_json() + "\n")
 
     def write_manifest(self, manifest: dict) -> None:
         # One writer per capture. Interrupted writes leave the previous state intact.
