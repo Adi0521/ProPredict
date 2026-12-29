@@ -13,6 +13,7 @@ import pytest
 import config
 from benchmarks.candidate_reference import OfflineReference
 from benchmarks.candidate_replay import load_verified_record
+from benchmarks.offline_reader import read_offline_capture
 from models.schemas import StructurePrediction
 from orchestrator import capture, scoring, tasks
 from orchestrator.backends import boltz, esmfold
@@ -99,10 +100,9 @@ def assert_replayed_outputs(record, bank):
         )
 
 
-@pytest.mark.parametrize(
-    "directory,install", [(ROOT, synthetic_calls), (ROOT / "recorded", recorded_calls)], ids=["synthetic", "recorded"]
-)
-def test_runtime_fixture_parity(tmp_path, monkeypatch, directory, install):
+@pytest.fixture(params=[(ROOT, synthetic_calls), (ROOT / "recorded", recorded_calls)], ids=["synthetic", "recorded"])
+def replay_case(request, tmp_path, monkeypatch):
+    directory, install = request.param
     bank = load_verified_record(directory)
     identity = json.loads((directory / "request.json").read_bytes())
     install(bank, monkeypatch)
@@ -137,6 +137,11 @@ def test_runtime_fixture_parity(tmp_path, monkeypatch, directory, install):
         assert json.loads(redis.setex.call_args.args[2]) == result
         return result, events, redis.mock_calls
 
+    return directory, bank, identity, run
+
+
+def test_runtime_fixture_parity(tmp_path, replay_case):
+    directory, bank, _, run = replay_case
     baseline = run("off")
     assert not (tmp_path / "off").exists()
     result = baseline[0]
@@ -170,3 +175,44 @@ def test_runtime_fixture_parity(tmp_path, monkeypatch, directory, install):
                 reference_label=label,
             )
             assert reference.label_for(record, final.selected_candidate_id, raw) is label
+
+
+def test_capture_reader_label_isolation_uses_fresh_capture_ids(tmp_path, replay_case):
+    _, _, identity, run = replay_case
+    # Only the offline sidecar changes between repetitions. The core never
+    # receives this file or any label. IDs are assigned by each new capture.
+    sidecar = tmp_path / "offline-label.json"
+    public = []
+    decisions = []
+    ids = []
+    for mode, label in (("first", True), ("second", False)):
+        sidecar.write_text(json.dumps({"reference_label": label}))
+        public.append(run(mode))
+        (manifest,) = (tmp_path / mode).glob("*/manifest.json")
+        record = load_verified_record(manifest.parent, verify_manifest=True)
+        live = record.decisions[-1]
+        assert not live.shadow_mode
+        winner = next(c for c in record.candidates if c.candidate_id == live.selected_candidate_id)
+        decisions.append(
+            (winner.structure_hash, live.policy_fingerprint, live.outcome, [f.code for f in live.findings])
+        )
+        complete = record.candidates[1]
+        ids.append(complete.candidate_id)
+        reference = OfflineReference(
+            system_id=record.system_id,
+            candidate_id=complete.candidate_id,
+            structure_hash=complete.structure_hash,
+            **json.loads(sidecar.read_bytes()),
+        )
+        unscoped = read_offline_capture(manifest.parent, (reference,))
+        assert unscoped.candidates[1].reasons == ("missing_request",)
+        assert unscoped.candidates[1].reference_label is None
+        evaluated = read_offline_capture(manifest.parent, (reference,), request={**identity, "assembly_identity": "A"})
+        assert evaluated.record == record
+        incomplete, joined = evaluated.candidates
+        assert "missing_ligand" in incomplete.reasons
+        assert joined.candidate_id == complete.candidate_id and not joined.reasons
+        assert joined.reference_label is label
+    assert ids[0] != ids[1]
+    assert public[0] == public[1]
+    assert decisions[0] == decisions[1]
