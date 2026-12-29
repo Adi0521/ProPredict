@@ -173,15 +173,28 @@ class CaptureRecorder:
             self.recording_errors += 1
             logger.warning("Candidate capture %s decision recording failed (%s)", self.capture_id, type(exc).__name__)
 
+    def incomplete_reason(self, outcome: RunOutcome) -> str | None:
+        if outcome == "interrupted":
+            return "interrupted"
+        if self.recording_errors or self.attempt_count != len(self.attempts):
+            return "recording_error"
+        if any(finding.code == "untracked_selection" for row in self.decisions for finding in row.findings):
+            return "untracked_selection"
+        if outcome == "completed" and (
+            not self.decisions
+            or self.decisions[-1].selected_candidate_id is None
+            or not any(finding.code == "final" for finding in self.decisions[-1].findings)
+        ):
+            return "missing_final_decision"
+        return None
+
     def record_shadow(self, outcome: RunOutcome) -> None:
         if not self.shadow_requested:
             return
         if outcome in ("cache_hit", "interrupted"):
             self.shadow_status = f"skipped_{outcome}"
             return
-        if self.recording_errors or any(
-            finding.code == "untracked_selection" for row in self.decisions for finding in row.findings
-        ):
+        if self.incomplete_reason(outcome):
             # A missing sibling could turn an ambiguous match into a unique one.
             self.shadow_status = "incomplete_capture"
             return
@@ -255,8 +268,22 @@ class CaptureRecorder:
             logger.warning("Candidate capture %s attempt recording failed (%s)", self.capture_id, type(exc).__name__)
             return None
 
+    def _publish(self, outcome: RunOutcome) -> dict[str, str]:
+        """Return manifest fields independently of whether live prediction succeeded."""
+        reason = self.incomplete_reason(outcome)
+        if reason:
+            return {"status": "incomplete", "reason": reason}
+        try:
+            record = self.snapshot()
+            digest = self.store.publish_contract(record)
+            return {"status": "complete", "schema_version": record.schema_version, "contract_sha256": digest}
+        except Exception as exc:
+            self.recording_errors += 1
+            logger.warning("Candidate capture %s publication failed (%s)", self.capture_id, type(exc).__name__)
+            return {"status": "incomplete", "reason": "publication_failed"}
+
     def write_state(self, outcome: RunOutcome | None = None) -> None:
-        # A terminal prediction is independent of whether a replayable contract exists.
+        publication = self._publish(outcome) if outcome is not None else {"status": "running"}
         manifest = {
             "capture_id": str(self.capture_id),
             "run_id": self.run_id,
@@ -274,13 +301,12 @@ class CaptureRecorder:
             "cache_write": self.cache_write,
             "cache_source": self.cache_source,
             "cached_run_id": self.cached_run_id,
-            "status": "running" if outcome is None else "incomplete",
+            **publication,
         }
         if outcome is not None:
             manifest.update(
                 finished_at=datetime.now(timezone.utc).isoformat(),
                 run_outcome=outcome,
-                reason="interrupted" if outcome == "interrupted" else "no_contract",
             )
         self.store.write_manifest(manifest)
 

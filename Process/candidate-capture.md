@@ -236,3 +236,41 @@ failed retries, interruptions, cache hits and shadow errors.
 The Step 6 commands passed 210 tests with three integrations deselected.
 The separate Boltz run passed 24 tests with two GPU skips. Repository-wide
 Ruff and whitespace checks passed.
+
+## Step 10 · Publish replayable contracts · December 28, 2026
+
+The [recorder](../orchestrator/capture.py) builds a v1 snapshot after the live
+and optional shadow decisions. The [store](../orchestrator/capture_store.py)
+writes it to a temporary file, reads it back, validates the schema and checks
+equality with the snapshot. It streams each distinct referenced file through
+SHA-256 again, including confidence files. Missing files, unexpected paths,
+symbolic links and changed bytes prevent publication. Only a verified file
+is renamed to `contract.json`.
+
+The final manifest records the schema version and SHA-256 of the published
+contract. A `complete` capture can describe a failed prediction with no
+outputs or a cache hit with no fresh attempts. Check `run_outcome` before
+counting predictions. The cache source stays in the manifest. Interrupted
+runs, recording errors, untracked selections, missing final decisions and
+publication failures leave an `incomplete` manifest with a reason. The
+journals remain available for diagnosis.
+
+For runtime replay, require `manifest.json` status `complete`, compare the
+digest of `contract.json` with `contract_sha256`, then call the existing
+[offline reader](../benchmarks/candidate_replay.py) on the capture directory.
+The reader checks contract references and artifact bytes. It also supports
+standalone fixtures, so it does not enforce the runtime manifest checks.
+The two files are renamed separately. A stop or failed final manifest write
+can leave a valid contract alongside a `running` manifest. Exclude that
+directory from completed runs.
+
+### Verification
+
+The [runtime tests](../tests/test_capture.py) now replay from disk, including
+retries, cache reuse, concurrent runs, transformations and shadow disagreement.
+The [artifact tests](../tests/test_capture_artifacts.py) reopen recorded ranks
+and partial outputs. Fault tests cover damaged contract data, changed confidence
+and structure files, missing files, links and failed renames. Live responses
+remained intact. The Step 6 commands passed 218 tests with three integrations
+deselected. The separate Boltz run passed 24 tests with two GPU skips.
+Repository-wide Ruff and whitespace checks passed.

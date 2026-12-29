@@ -23,6 +23,7 @@ REQUEST = json.loads((RECORDED / "request.json").read_bytes())
 @pytest.fixture
 def recorder(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "CANDIDATE_CAPTURE_ENABLED", True)
+    monkeypatch.setattr(config, "CANDIDATE_SHADOW_ENABLED", False)
     monkeypatch.setattr(config, "CANDIDATE_CAPTURE_DIR", str(tmp_path))
     run = capture.start_capture("artifact-test", REQUEST["sequence_identity"])
     assert run is not None
@@ -31,7 +32,6 @@ def recorder(tmp_path, monkeypatch):
         yield run
     finally:
         capture.active_capture.reset(token)
-        capture.finish_capture(run, "completed")
 
 
 def rows(run, name, model):
@@ -124,9 +124,29 @@ def test_every_rank_survives_cleanup_and_duplicate_content(recorder, monkeypatch
     (decision,) = snapshot.decisions
     assert decision.considered_candidate_ids == tuple(c.candidate_id for c in snapshot.candidates if c.output_rank == 0)
     assert decision.selected_candidate_id == recorder.current.candidate_id
-    # Exercise the existing offline reader on a test-only export.
-    (recorder.store.directory / "contract.json").write_text(snapshot.model_dump_json())
-    assert load_verified_record(recorder.store.directory) == snapshot
+    capture.finish_capture(recorder, "completed")
+    published = load_verified_record(recorder.store.directory)
+    assert published.attempts == snapshot.attempts
+    assert published.candidates == snapshot.candidates
+    assert published.decisions == snapshot.decisions
+
+
+def test_changed_confidence_prevents_publication(recorder, monkeypatch, native_files):
+    def run(cmd, **kwargs):
+        fake_outputs(cmd, native_files)
+        return subprocess.CompletedProcess(cmd, 0, stderr="")
+
+    monkeypatch.setattr(boltz.subprocess, "run", run)
+    prediction = run_boltz()
+    capture.note_selection(prediction)
+    recorder.record_decision(
+        "final", "Fixture selection.", PostProcessingResult(num_clashes=0, score=70, decision="accept")
+    )
+    directory = recorder.store.directory
+    (directory / recorder.current.confidence_artifacts[0].uri).write_bytes(b"changed")
+    capture.finish_capture(recorder, "completed")
+    assert json.loads((directory / "manifest.json").read_bytes())["reason"] == "publication_failed"
+    assert not (directory / "contract.json").exists()
 
 
 @pytest.mark.parametrize("failure", ["timeout", "nonzero", "parse"])
@@ -150,6 +170,11 @@ def test_partial_output_keeps_original_failure(recorder, monkeypatch, failure):
     assert capture.active_attempt.get() is None
     assert len(recorder.snapshot().matching_candidates(**REQUEST)) == 1
     assert recorder.snapshot().eligible_candidates(**REQUEST) == ()
+    capture.finish_capture(recorder, "failed")
+    published = load_verified_record(recorder.store.directory)
+    assert published.attempts == (attempt,)
+    assert len(published.matching_candidates(**REQUEST)) == 1
+    assert published.eligible_candidates(**REQUEST) == ()
 
 
 def test_artifact_failure_does_not_drop_siblings_or_change_response(recorder, monkeypatch, native_files):

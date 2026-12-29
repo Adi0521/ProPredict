@@ -5,6 +5,7 @@ import json
 import runpy
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -13,6 +14,7 @@ from uuid import UUID
 import pytest
 
 import config
+from benchmarks.candidate_replay import load_verified_record
 from models.candidate_contract import Decision
 from models.schemas import StructurePrediction
 from orchestrator import capture, scoring, tasks
@@ -55,8 +57,24 @@ def manifest(root):
     (path,) = root.glob("*/manifest.json")
     data = json.loads(path.read_text())
     assert path.parent.name == str(UUID(data["capture_id"]))
-    assert not (path.parent / "contract.json").exists()
+    if data["status"] == "incomplete":
+        assert not (path.parent / "contract.json").exists()
+        assert "contract_sha256" not in data
     return data
+
+
+def replay(root):
+    data = manifest(root)
+    assert data["status"] == "complete"
+    directory = root / data["capture_id"]
+    assert sha256((directory / "contract.json").read_bytes()).hexdigest() == data["contract_sha256"]
+    record = load_verified_record(directory)
+    assert record.schema_version == data["schema_version"]
+    assert (record.run_id, record.system_id) == (data["run_id"], data["system_id"])
+    assert len(record.attempts) == data["attempt_count"]
+    assert len(record.candidates) == data["candidate_count"]
+    assert len(record.decisions) == data["decision_count"] + data["shadow_decision_count"]
+    return record
 
 
 def decisions(root):
@@ -116,6 +134,7 @@ def test_disabled_and_enabled_have_same_response_and_progress(root, cache, monke
     assert data["shadow_requested"] is True
     assert data["run_outcome"] == "completed"
     assert data["status"] == "incomplete"
+    assert data["reason"] == "untracked_selection"
     assert "secret.invalid" not in json.dumps(data)
     initial, final = decisions(root)
     assert "untracked_selection" in codes(initial)
@@ -129,6 +148,7 @@ def test_cache_hit_records_current_request_and_preserves_cached_result(root, cac
 
     def lookup(key):
         assert manifest(root)["status"] == "running"
+        assert not list(root.glob("*/contract.json"))
         return json.dumps(cached)
 
     cache.get.side_effect = lookup
@@ -149,6 +169,8 @@ def test_cache_hit_records_current_request_and_preserves_cached_result(root, cac
     assert row.policy_name == "runtime"
     assert row.selected_candidate_id is None and row.considered_candidate_ids == ()
     assert skips(row) == {"pipeline": "cache_hit"}
+    record = replay(root)
+    assert record.decisions == (row,) and record.attempts == record.candidates == ()
 
 
 def test_backend_failure_finalizes_without_copying_exception(root, cache):
@@ -170,6 +192,7 @@ def test_interruption_is_propagated(root, cache, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         tasks._run_prediction_core({"sequence": "A"})
     assert manifest(root)["run_outcome"] == "interrupted"
+    assert manifest(root)["reason"] == "interrupted"
     assert manifest(root)["shadow_status"] == "skipped_interrupted"
     (row,) = decisions(root)
     assert "interrupted" in codes(row)
@@ -190,13 +213,20 @@ def test_concurrent_reused_run_id_isolated(root):
     assert actual == expected
 
 
+def test_completed_without_final_decision_is_incomplete(root):
+    recorder = capture.start_capture("missing-final")
+    capture.finish_capture(recorder, "completed")
+    data = manifest(root)
+    assert data["status"] == "incomplete" and data["reason"] == "missing_final_decision"
+
+
 def test_storage_unavailable_keeps_prediction(root, cache, caplog):
     root.write_text("not a directory")
     assert tasks._run_prediction_core({"sequence": "A"})["status"] == "completed"
     assert "capture initialization failed" in caplog.text
 
 
-def test_failed_final_write_keeps_original_manifest_and_response(root, cache, monkeypatch, caplog):
+def test_failed_final_write_keeps_original_manifest_and_response(root, remote, monkeypatch, caplog):
     replace = Path.replace
 
     def fail_on_final_write(self, target):
@@ -207,8 +237,57 @@ def test_failed_final_write_keeps_original_manifest_and_response(root, cache, mo
     monkeypatch.setattr(Path, "replace", fail_on_final_write)
     assert tasks._run_prediction_core({"sequence": "A"})["status"] == "completed"
     assert manifest(root)["status"] == "running"
+    (contract,) = root.glob("*/contract.json")
+    assert load_verified_record(contract.parent).decisions
+    assert not list(root.glob("*/*.tmp"))
     assert "finalization failed" in caplog.text
     assert "sensitive path" not in caplog.text
+
+
+@pytest.mark.parametrize("fault", ["missing", "corrupt", "linked", "contract", "changed", "rename"])
+def test_publication_failure_leaves_only_journals_and_preserves_response(root, remote, monkeypatch, caplog, fault):
+    publish = capture.CaptureStore.publish_contract
+    replace = Path.replace
+
+    def inject_fault(store, record):
+        path = store.directory / record.candidates[0].structure_artifact.uri
+        if fault == "missing":
+            path.unlink()
+        elif fault == "corrupt":
+            path.write_bytes(b"private corruption")
+        elif fault == "linked":
+            # Even a link to the right bytes must not escape the capture.
+            external = path.rename(root / "external.pdb")
+            path.symlink_to(external)
+        elif fault == "contract":
+            monkeypatch.setattr(type(record), "model_dump_json", lambda _: '{"truncated":')
+        elif fault == "changed":
+            payload = record.model_dump(mode="json")
+            payload["created_at"] = "2000-01-01T00:00:00Z"
+            monkeypatch.setattr(type(record), "model_dump_json", lambda _: json.dumps(payload))
+        return publish(store, record)
+
+    def fail_rename(source, target):
+        if target.name == "contract.json":
+            assert not target.exists()
+            assert manifest(root)["status"] == "running"
+            if fault == "rename":
+                raise OSError("private storage failure")
+        return replace(source, target)
+
+    monkeypatch.setattr(capture.CaptureStore, "publish_contract", inject_fault)
+    monkeypatch.setattr(Path, "replace", fail_rename)
+    result = tasks._run_prediction_core({"sequence": "A"})
+    assert result["status"] == "completed"
+    assert result["ensemble_result"]["structure_pdb"] == remote.return_value.text
+    data = manifest(root)
+    assert data["status"] == "incomplete" and data["reason"] == "publication_failed"
+    assert data["run_outcome"] == "completed" and data["recording_errors"] == 1
+    assert len(attempts(root)) == 1 and len(decisions(root)) == 2
+    assert not list(root.glob("*/*.tmp"))
+    assert "publication failed" in caplog.text and "private" not in caplog.text
+    if fault == "rename":
+        assert "publication failed (OSError)" in caplog.text
 
 
 def attempts(root):
@@ -250,6 +329,7 @@ def test_remote_retry_counts_each_call_once(root, remote):
     assert first.cost.wall_seconds >= 0 and second.cost.wall_seconds >= 0
     assert first.cost.gpu_seconds is None
     assert manifest(root)["attempt_count"] == remote.call_count == 2
+    assert replay(root).attempts == (first, second)
     assert "attempt_failed" in codes(decisions(root)[0])
     assert capture.active_capture.get() is None
     for item in (first, second):
@@ -265,6 +345,8 @@ def test_exhausted_retries_recorded_before_failure(root, remote, monkeypatch):
     result = tasks._run_prediction_core({"sequence": "A"})
     assert result["status"] == "failed"
     assert [a.status for a in attempts(root)] == ["failed", "failed"]
+    record = replay(root)
+    assert record.attempts == tuple(attempts(root)) and record.candidates == ()
     shadow = shadow_decision(root)
     assert shadow.considered_candidate_ids == () and shadow.selected_candidate_id is None
     assert manifest(root)["cache_write"] == "not_attempted"
@@ -312,6 +394,7 @@ def test_attempt_write_failure_isolated(root, remote, monkeypatch, caplog):
     assert data["attempt_count"] == data["recording_errors"] == 1
     assert data["shadow_status"] == "incomplete_capture"
     assert data["shadow_decision_count"] == 0
+    assert data["status"] == "incomplete" and data["reason"] == "recording_error"
     assert "attempt recording failed" in caplog.text
     assert "secret storage path" not in caplog.text
 
@@ -346,6 +429,10 @@ def test_concurrent_prediction_attempts_do_not_cross_runs(root, remote):
         state = json.loads(path.with_name("manifest.json").read_text())
         assert row["run_id"] == state["run_id"]
         assert state["attempt_count"] == 1
+        assert state["status"] == "complete"
+        record = load_verified_record(path.parent)
+        assert record.run_id == row["run_id"]
+        assert str(record.attempts[0].attempt_id) == row["attempt_id"]
     assert {json.loads(path.read_text())["run_id"] for path in files} == {"a", "b"}
 
 
@@ -373,6 +460,7 @@ def test_fixed_path_records_relaxation_even_if_rejected(root, remote, monkeypatc
     (path,) = root.glob("*/candidates.jsonl")
     original, child = [Candidate.model_validate_json(line) for line in path.read_text().splitlines()]
     assert child.parent_candidate_id == original.candidate_id
+    assert replay(root).candidates == (original, child)
     assert child.attempt_id != original.attempt_id
     assert child.confidence_artifacts == ()
     child.structure_artifact.verify_bytes(updated.encode())
@@ -391,20 +479,12 @@ def test_fixed_path_records_relaxation_even_if_rejected(root, remote, monkeypatc
 
 
 def test_live_decisions_validate_and_distinguish_threshold_input_from_score(root, remote, monkeypatch):
-    snapshots = []
-    finish = tasks.finish_capture
-
-    def collect(recorder, outcome):
-        finish(recorder, outcome)
-        snapshots.append(recorder.snapshot())
-
-    monkeypatch.setattr(tasks, "finish_capture", collect)
     monkeypatch.setattr(scoring, "count_clashes", lambda _: 4)
     result = tasks._run_prediction_core({"sequence": "A"})
     assert result["post_processing"]["score"] == 70
     assert result["post_processing"]["decision"] == "accept"
     initial, final = decisions(root)
-    (snapshot,) = snapshots
+    snapshot = replay(root)
     assert snapshot.decisions == (initial, final)
     assert initial.selected_candidate_id == final.selected_candidate_id == snapshot.candidates[0].candidate_id
     assert initial.policy_name == final.policy_name == "legacy_fixed"
@@ -518,15 +598,6 @@ def test_shadow_disagreement_preserves_response_cache_and_live_history(root, rem
     monkeypatch.setattr(tasks, "OPENMM_ENABLED", False)
     monkeypatch.setattr(tasks, "GROMACS_ENABLED", False)
     request = {"run_id": "same", "sequence": "A", "context": {"ligands": [{"smiles": "fixture"}]}}
-    snapshots = []
-    finish = tasks.finish_capture
-
-    def collect(recorder, outcome):
-        finish(recorder, outcome)
-        if recorder:
-            snapshots.append(recorder.snapshot())
-
-    monkeypatch.setattr(tasks, "finish_capture", collect)
 
     def run(enabled):
         monkeypatch.setattr(config, "CANDIDATE_CAPTURE_ENABLED", enabled)
@@ -545,7 +616,7 @@ def test_shadow_disagreement_preserves_response_cache_and_live_history(root, rem
     assert baseline[0]["ensemble_result"]["structure_pdb"] == remote.return_value.text
     initial, final = decisions(root)
     shadow = shadow_decision(root)
-    (snapshot,) = snapshots
+    snapshot = replay(root)
     assert snapshot.decisions == (initial, final, shadow)
     first, other = snapshot.candidates
     assert initial.selected_candidate_id == final.selected_candidate_id == first.candidate_id
@@ -588,5 +659,6 @@ def test_shadow_failure_preserves_live_execution(root, remote, monkeypatch, capl
     assert "live_accept" in codes(decisions(root)[-1])
     data = manifest(root)
     assert data["shadow_status"] == "error" and data["shadow_decision_count"] == 0
+    assert data["status"] == "incomplete"
     assert data["recording_errors"] == 1
     assert "shadow check failed" in caplog.text and "private" not in caplog.text

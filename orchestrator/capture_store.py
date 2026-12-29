@@ -8,7 +8,9 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, NonNegativeInt
 
-from models.candidate_contract import ArtifactReference, Attempt, Candidate, Decision
+from models.candidate_contract import ArtifactReference, Attempt, Candidate, CandidateContract, Decision
+
+_FORMATS = {"cif", "pdb", "npz", "json"}
 
 
 class ArtifactEntry(BaseModel):
@@ -44,7 +46,7 @@ class CaptureStore:
 
     def preserve(self, source: BinaryIO, *, kind: str, extension: str, units: str) -> ArtifactReference:
         """Stream, verify and atomically publish within the private run directory."""
-        if extension not in {"cif", "pdb", "npz", "json"}:
+        if extension not in _FORMATS:
             raise ValueError("Unsupported artifact format")
         directory = self.directory / "artifacts"
         directory.mkdir(mode=0o700, exist_ok=True)
@@ -82,8 +84,48 @@ class CaptureStore:
         with (self.directory / journal).open("a", encoding="utf-8") as stream:
             stream.write(decision.model_dump_json() + "\n")
 
+    def _verify_artifacts(self, record: CandidateContract) -> None:
+        # Recheck stored bytes at publication. Multiple outputs can share one file.
+        verified = set()
+        directory = self.directory / "artifacts"
+        if directory.is_symlink():
+            raise ValueError("Unexpected artifact directory link")
+        for candidate in record.candidates:
+            for ref in (candidate.structure_artifact, *candidate.confidence_artifacts):
+                if ref.format not in _FORMATS or ref.uri != f"artifacts/{ref.sha256}.{ref.format}":
+                    raise ValueError("Unexpected capture artifact path")
+                if ref.uri in verified:
+                    continue
+                path = self.directory / ref.uri
+                if path.is_symlink() or not path.is_file():
+                    raise ValueError("Missing or linked capture artifact")
+                with path.open("rb") as stored:
+                    if _digest(stored) != ref.sha256:
+                        raise ValueError("Capture artifact digest mismatch")
+                verified.add(ref.uri)
+
+    def publish_contract(self, record: CandidateContract) -> str:
+        """Validate the on-disk representation and all referenced files before rename."""
+        pending = self.directory / f".contract-{uuid4()}.tmp"
+        try:
+            with pending.open("xb") as stream:
+                stream.write(record.model_dump_json().encode() + b"\n")
+            payload = pending.read_bytes()
+            restored = CandidateContract.model_validate_json(payload)
+            if restored != record:
+                raise ValueError("Capture contract did not round-trip")
+            self._verify_artifacts(restored)
+            digest = hashlib.sha256(payload).hexdigest()
+            pending.replace(self.directory / "contract.json")
+            return digest
+        finally:
+            pending.unlink(missing_ok=True)
+
     def write_manifest(self, manifest: dict) -> None:
         # One writer per capture. Interrupted writes leave the previous state intact.
         pending = self.directory / ".manifest.tmp"
-        pending.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-        pending.replace(self.directory / "manifest.json")
+        try:
+            pending.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+            pending.replace(self.directory / "manifest.json")
+        finally:
+            pending.unlink(missing_ok=True)
