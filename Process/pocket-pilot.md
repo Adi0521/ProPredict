@@ -67,10 +67,86 @@ The report uses `known_sum` for measured values. Each missing measurement
 or entirely missing capture increments `unknown_count` and makes `total`
 null. Use distinct run IDs per system. Repeating a run or reusing an
 attempt ID would charge twice, so the summary rejects that ledger.
-An empty tuple indicates a system without any readable captures. If one
-of several draws is lost, record that gap in the launch log separately.
-The contract alone cannot reconstruct the missing invocation.
+For a system with some readable runs, include `None` for each known
+missing capture. For example, `(evaluation, None)` records two launches,
+one readable capture and one gap. The known measurements remain available,
+the total stays unknown and the system counts once.
 
-The pilot, replay and offline-reader suites passed 84 tests. Coverage
-includes repeated runs, unmeasured costs, cache hits, partial calls,
-excluded systems that link two groups, and missing captures.
+Use one comparison's verified data for each launched run after reconciliation.
+The following example checks the draft without starting any jobs.
+
+```python
+from pathlib import Path
+from benchmarks.pilot_feasibility import summarize_pilot
+from benchmarks.pilot_manifest import PilotManifest
+
+plan = PilotManifest.model_validate_json(Path("benchmarks/pilot_manifest_v1.json").read_bytes())
+report = summarize_pilot(plan, attempted={})
+print(report["overall"]["enrolled_system_count"], report["overall"]["attempted_system_count"])
+```
+
+## Step 3 · Pre-holdout protocol decision
+
+**Use the pilot for feasibility only. Use the proposed locked evaluation
+for estimation only.** The [draft manifest](../benchmarks/pilot_manifest_v1.json)
+currently has zero real systems enrolled. No real draws were launched and
+no holdout data was accessed during this review.
+
+| Partition | Proposed systems | Permitted use |
+|---|---:|---|
+| Pilot | 20 | Check completeness, mapping, replay and cost reporting before freezing the protocol. Exclude the pilot from performance estimates. |
+| Development | 60 | Choose features and the model. |
+| Calibration | 60 | Set the operating threshold for the chosen model. |
+| Locked evaluation | 120 | Estimate outcomes and uncertainty once under the frozen protocol. |
+
+Four planned draws per pilot system give 80 planned draws and at most 20
+independent systems. Assign protein family, pocket, ligand series and
+related-system IDs across all sources before splitting. Two systems linked
+through any of these fields stay together, including links through excluded
+systems. The report counts connected groups among enrolled and attempted
+systems separately. These counts depend on the supplied links. They do not
+prove independence.
+
+### Why the provisional evaluation supports estimation
+
+Use all attempted eligible systems as the denominator N. With A accepted,
+F known accepted failures and U unresolved accepted outcomes, report
+coverage A/N and the risk interval F/A to (F+U)/A. Use F+U for a conservative
+upper bound. An accepted result missing a required component counts as a
+known failure. When N is zero, coverage is undefined. When N is positive
+and A is zero, coverage is zero and acceptance risk is undefined.
+
+At exactly 30% coverage of 120 systems, there would be 36 accepts. For a
+fixed rule and independent accepts, the one-sided exact 95% binomial upper
+risk bound is 7.98% for zero failures and 12.51% for one. A single failure
+crosses the proposed 10% target. These are design illustrations from the
+[study audit](../research_plan/pocket-reliability/ProPredict_Branch_and_Study_Audit.md).
+A confirmatory claim would require prospective sizing for power, expected
+failure rate, coverage and independent group count. Specify the analysis
+for related systems before opening the holdout. Do not expand the locked
+sample in response to observed results.
+
+### Amendment log · December 28, 2026
+
+| Decision | Reason |
+|---|---|
+| Separate feasibility from the later evaluation | The two fixture replays verify the software path. They leave real mapping quality, runtime and cost unanswered. |
+| Compare each captured bank without regenerating outputs | Fresh IDs and different eligible sets could change the question being compared. |
+| Use the launch ledger for the denominator and retain missing captures | A directory scan alone would omit failed launches. |
+| Keep the provisional 60/60/120 design for estimation | Precision at the target coverage depends strongly on the number of independent accepts. |
+
+**Readiness decision.** Software replay passed on both fixtures. Protocol
+freeze remains pending real pilot evidence. Before freezing, review every
+missing capture, unresolved mapping and technical failure, reconcile
+resource coverage and record any further amendments with dates and reasons.
+
+### Local verification
+
+```sh
+python -m pytest -q tests/test_pilot_replay.py tests/test_pilot_feasibility.py tests/test_capture_replay.py
+```
+
+All 36 focused tests passed. The broader offline suite passed 321 tests
+with three integration tests deselected. The separate Boltz run passed 24
+tests with two skips. Ruff lint and formatting checks passed. The draft
+example printed `0 0` for enrolled and attempted systems.
