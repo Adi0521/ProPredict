@@ -72,10 +72,11 @@ def _summarize(evaluations: list[OfflineEvaluation], missing: int) -> dict:
     }
 
 
-def summarize_pilot(manifest: PilotManifest, attempted: dict[str, tuple[OfflineEvaluation, ...]]) -> dict:
+def summarize_pilot(manifest: PilotManifest, attempted: dict[str, tuple[OfflineEvaluation | None, ...]]) -> dict:
     """Count a launch once even if no capture is readable (an empty tuple).
 
     Supply one evaluation per capture after reconciling all comparisons.
+    Use None for each known missing capture alongside any readable captures.
     The system ID must be the one used by the runtime.
     """
     eligible = {
@@ -86,9 +87,11 @@ def summarize_pilot(manifest: PilotManifest, attempted: dict[str, tuple[OfflineE
     seen_attempts = set()
     systems = []
     all_evaluations = []
-    for system_id, evaluations in sorted(attempted.items()):
+    for system_id, launches in sorted(attempted.items()):
         if system_id not in eligible:
             raise ValueError(f"Unknown, excluded, or non-pilot system in attempted ledger: {system_id}")
+        evaluations = [item for item in launches if item is not None]
+        missing = len(launches) - len(evaluations) if launches else 1
         runs = set()
         for evaluation in evaluations:
             record = evaluation.record
@@ -106,10 +109,10 @@ def summarize_pilot(manifest: PilotManifest, attempted: dict[str, tuple[OfflineE
             {
                 "system_id": system_id,
                 "planned_draw_count": manifest.planned_draws_per_system,
-                **_summarize(list(evaluations), int(not evaluations)),
+                **_summarize(evaluations, missing),
             }
         )
-    missing = sum(not captures for captures in attempted.values())
+    missing = sum(row["missing_capture_count"] for row in systems)
     overall = _summarize(all_evaluations, missing)
     overall.update(
         enrolled_system_count=len(eligible),

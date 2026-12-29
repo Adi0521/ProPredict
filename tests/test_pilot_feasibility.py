@@ -153,6 +153,17 @@ def test_empty_ledger_has_no_attempted_systems():
     assert report["systems"] == []
 
 
+def test_lost_capture_among_repeated_launches_retains_known_cost_and_denominator():
+    ledger = {"synthetic-system": (read_offline_capture(ROOT), None, None)}
+    report = summarize_pilot(_manifest(), ledger)
+    assert report["overall"]["attempted_system_count"] == 1
+    for row in (report["overall"], report["systems"][0]):
+        assert row["actual_invocation_count"] == 3
+        assert row["capture_count"] == 1
+        assert row["missing_capture_count"] == row["reason_counts"]["missing_capture"] == 2
+        assert row["resource_coverage"]["wall_seconds"] == {"known_sum": 3.0, "unknown_count": 2, "total": None}
+
+
 def test_multiple_runs_do_not_inflate_denominator_or_hide_ambiguous_outputs(tmp_path):
     import shutil
     from uuid import uuid4
