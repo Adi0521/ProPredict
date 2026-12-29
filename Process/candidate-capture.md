@@ -274,3 +274,42 @@ and structure files, missing files, links and failed renames. Live responses
 remained intact. The Step 6 commands passed 218 tests with three integrations
 deselected. The separate Boltz run passed 24 tests with two GPU skips.
 Repository-wide Ruff and whitespace checks passed.
+
+## Step 11 · Persistent worker storage · December 28, 2026
+
+The prediction workers mount storage at `/var/lib/propredict/captures`.
+The volume can be provisioned with the worker even when capture is disabled.
+Both flags still default to `False`. Set `CANDIDATE_CAPTURE_ENABLED=True`
+to retain runs and optionally `CANDIDATE_SHADOW_ENABLED=True` to record
+shadow checks. Standalone workers continue to use `CANDIDATE_CAPTURE_DIR`.
+
+- [Compose](../docker-compose.yml) attaches the named volume
+  `candidate_captures` only to `celery_worker`. Set the flags in the Compose
+  environment or project `.env` and recreate the worker to pick up changes.
+  Explicit environment values for the three capture settings take priority
+  over the bind-mounted `.env`. This keeps writes outside the source tree
+  shared with the API.
+- [Modal](../modal_app.py) attaches `propredict-candidate-captures` only to
+  `run_prediction`. Configure the flags in `propredict-secrets`. A final
+  [worker setting](https://modal.com/docs/guide/secrets) pins the directory
+  to the mount. With capture enabled the wrapper calls
+  [Volume.commit](https://modal.com/docs/guide/volumes) after the core closes
+  its files, including on failures. A commit error logs the exception type
+  and preserves the original result or exception. A local `complete` manifest
+  alone cannot confirm that the remote commit succeeded.
+
+The volumes are independent. Keep access restricted because the files can
+contain submitted sequences, structures and ligand identities. No automatic
+expiration is configured. Check the persisted directory using the Step 10
+manifest and replay checks before including a run in a collection.
+
+### Verification
+
+[Worker tests](../tests/test_capture_workers.py) check mount isolation,
+configuration precedence, commit timing, disabled capture, progress cleanup
+and storage failures. The Step 6 suite plus `tests/test_pyproject_deps.py`
+passed 234 tests with three integrations deselected. The standalone Boltz
+run passed 24 tests with two GPU skips. Ruff and whitespace checks passed.
+Compose configuration rendered with both flag settings. The installed Modal
+SDK loaded the application locally. These checks used mocked storage and
+did not start containers or deploy workers.

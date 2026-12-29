@@ -2,7 +2,15 @@ import os
 
 from dotenv import load_dotenv
 
+# The Docker worker sees the host .env through its source bind mount. Preserve
+# explicit worker capture settings, especially the private volume destination.
+_capture_env = {
+    key: os.environ[key]
+    for key in ("CANDIDATE_CAPTURE_ENABLED", "CANDIDATE_CAPTURE_DIR", "CANDIDATE_SHADOW_ENABLED")
+    if key in os.environ
+}
 load_dotenv(override=True)
+os.environ.update(_capture_env)
 
 # API Configuration
 API_HOST = os.getenv("API_HOST", "0.0.0.0")
