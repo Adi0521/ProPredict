@@ -1,0 +1,152 @@
+"""Strict local structure loading for pocket geometry evaluation."""
+
+from __future__ import annotations
+
+import warnings
+from dataclasses import dataclass
+from io import StringIO
+
+import numpy as np
+from Bio import BiopythonWarning
+from Bio.PDB import PDBIO, MMCIFParser, PDBParser, Select
+from Bio.PDB.Polypeptide import is_aa
+from Bio.SeqUtils import seq1
+
+
+@dataclass(frozen=True)
+class Receptor:
+    """Parsed protein receptor and, for candidates, one ligand's heavy atoms."""
+
+    backbone: np.ndarray
+    heavy_atoms: tuple[np.ndarray, ...]
+    pdb_block: str
+    ligand_atoms: tuple[tuple[str, str, np.ndarray], ...]
+
+
+_BACKBONE = ("N", "CA", "C", "O")
+_WATER_NAMES = {"HOH", "WAT", "DOD"}
+
+
+def _parse(data: bytes):
+    if not isinstance(data, bytes) or not data.strip():
+        raise ValueError("structure data must be nonempty bytes")
+    try:
+        text = data.decode("utf-8")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", BiopythonWarning)
+            if text.lstrip().startswith("data_"):
+                structure = MMCIFParser(QUIET=False, auth_chains=True, auth_residues=True).get_structure(
+                    "input", StringIO(text)
+                )
+            else:
+                # Bio.PDB warns on an unpadded terminal END record.
+                if text.rstrip().splitlines()[-1].strip() == "END":
+                    text = "\n".join(text.rstrip().splitlines()[:-1]) + "\n"
+                structure = PDBParser(QUIET=False, PERMISSIVE=False).get_structure("input", StringIO(text))
+        models = list(structure.get_models())
+        if len(models) != 1:
+            raise ValueError("structure must contain exactly one model")
+        return models[0]
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError("malformed PDB or mmCIF structure") from exc
+
+
+def _protein_residues(chain):
+    residues = []
+    for residue in chain:
+        if residue.id[0] == " " and is_aa(residue, standard=False):
+            residues.append(residue)
+    return residues
+
+
+class _ProteinOnly(Select):
+    def __init__(self, chain_id: str):
+        self.chain_id = chain_id
+
+    def accept_chain(self, chain):
+        return chain.id == self.chain_id
+
+    def accept_residue(self, residue):
+        return residue.id[0] == " " and is_aa(residue, standard=False)
+
+    def accept_atom(self, atom):
+        return atom.element.upper() not in {"H", "D"}
+
+
+def parse_receptor(data: bytes, *, candidate: bool, chain_id: str, sequence: str) -> Receptor:
+    """Parse one exact-sequence protein chain and optional single candidate ligand.
+
+    Input is a local PDB or mmCIF byte string. Residue numbers may start anywhere,
+    but must be consecutive and have no insertion codes. Protein chains must match
+    the supplied chain ID; candidate ligand heavy atoms are read from one separate
+    non-water hetero residue.
+    """
+    if not isinstance(candidate, bool) or not isinstance(chain_id, str) or not chain_id:
+        raise ValueError("candidate must be boolean and chain_id must be nonempty")
+    if not isinstance(sequence, str) or not sequence or sequence != sequence.upper():
+        raise ValueError("sequence must be a nonempty uppercase protein sequence")
+    model = _parse(data)
+    chains = list(model.get_chains())
+    protein_chains = [(chain, _protein_residues(chain)) for chain in chains]
+    protein_chains = [(chain, residues) for chain, residues in protein_chains if residues]
+    if len(protein_chains) != 1 or protein_chains[0][0].id != chain_id:
+        raise ValueError("structure must contain exactly the requested single protein chain")
+    _, residues = protein_chains[0]
+    hetero = []
+    for residue in model.get_residues():
+        if residue.resname in _WATER_NAMES:
+            continue
+        if residue.id[0] != " ":
+            hetero.append(residue)
+        elif not is_aa(residue, standard=True):
+            raise ValueError("Unsupported polymer residue")
+        elif residue.id[2] != " ":
+            raise ValueError("Protein residue insertion codes are unsupported")
+        if residue.is_disordered() == 2:
+            raise ValueError("Ambiguous residue")
+        for atom in residue:
+            if atom.is_disordered() or atom.get_altloc().strip():
+                raise ValueError("Unsupported alternate atom location")
+            if atom.get_occupancy() != 1.0:
+                raise ValueError("Incomplete atom occupancy")
+            if not np.isfinite(atom.coord).all():
+                raise ValueError("Nonfinite atom coordinates")
+    if not candidate and hetero:
+        raise ValueError("Reference must contain protein only")
+    if candidate and (len(hetero) != 1 or hetero[0].get_parent().id == chain_id):
+        raise ValueError("Expected one ligand on a separate chain")
+    numbers = [residue.id[1] for residue in residues]
+    if any(right != left + 1 for left, right in zip(numbers, numbers[1:], strict=False)):
+        raise ValueError("protein residue numbering must be contiguous")
+    observed = "".join(seq1(residue.resname, custom_map={}) for residue in residues)
+    if observed != sequence:
+        raise ValueError("observed protein sequence does not exactly match sequence")
+
+    backbone_rows = []
+    heavy_atoms = []
+    for residue in residues:
+        atoms = {atom.name: atom for atom in residue}
+        if any(name not in atoms for name in _BACKBONE):
+            raise ValueError("every protein residue must have complete N, CA, C, O backbone")
+        backbone_rows.append(np.stack([atoms[name].coord for name in _BACKBONE]))
+        heavy = [atom.coord.copy() for atom in residue if atom.element.upper() not in {"H", "D"}]
+        if not heavy:
+            raise ValueError("protein residue has no heavy atoms")
+        heavy_atoms.append(np.asarray(heavy, dtype=float))
+    backbone = np.asarray(backbone_rows, dtype=float)
+    ligand_atoms = tuple(
+        (atom.name, atom.element.upper(), atom.coord.copy())
+        for residue in hetero
+        for atom in residue
+        if atom.element.upper() not in {"H", "D"}
+    )
+    if candidate and not ligand_atoms:
+        raise ValueError("Missing ligand heavy atoms")
+
+    io = PDBIO()
+    io.set_structure(model)
+    output = StringIO()
+    io.save(output, select=_ProteinOnly(chain_id), write_end=False)
+    return Receptor(backbone, tuple(heavy_atoms), output.getvalue(), ligand_atoms)
