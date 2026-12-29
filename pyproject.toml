@@ -74,6 +74,8 @@ bench = [
     # (benchmark_score_only_epistasis.py --arm stability --plots).
     "matplotlib>=3.8",
 ]
+# Opt-in, offline-only scoring. Keep this environment separate from the workers.
+pocket = ["rdkit==2025.3.6", "posebusters==0.4.5", "pandas>=2.2.2,<3"]
 # Boltz-2, PINNED to an exact commit — keep in lockstep with modal_app.py. b1ebfc46 reports version "2.2.1" but is 6 commits AHEAD of the
 # v2.2.1 tag (two numerics fixes); `boltz==2.2.1` from PyPI is a DIFFERENT build and would
 # silently change results. See Process/boltz-version-pin.md.
