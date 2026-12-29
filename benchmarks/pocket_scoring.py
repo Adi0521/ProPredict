@@ -14,12 +14,11 @@ from benchmarks.candidate_reference import OfflineReference
 from benchmarks.candidate_replay import local_file
 from benchmarks.offline_reader import OfflineEvaluation, RequestedIdentity, read_offline_capture
 from benchmarks.pilot_replay import reconcile_offline_comparisons
-from benchmarks.pocket_geometry import GeometryMetrics, measure_geometry
+from benchmarks.pocket_geometry import POCKET_RADIUS, GeometryMetrics, measure_geometry, reference_pocket_mask
 from benchmarks.pocket_ligand import match_ligand, reference_ligand
 from benchmarks.pocket_receptor import Receptor, parse_receptor
 
 PROFILE = "monomer-static-v1"
-POCKET_RADIUS = 6.0
 MAX_LIGAND_RMSD = 2.0
 MAX_POCKET_RMSD = 1.5
 
@@ -60,12 +59,7 @@ class PocketScore(OfflineReference):
 
 
 def _pocket(reference: Receptor, ligand_xyz: np.ndarray) -> np.ndarray:
-    mask = np.array(
-        [
-            np.any(np.sum((atoms[:, None, :] - ligand_xyz) ** 2, axis=-1) <= POCKET_RADIUS**2)
-            for atoms in reference.heavy_atoms
-        ]
-    )
+    mask = reference_pocket_mask(reference.heavy_atoms, ligand_xyz)
     if not mask.any():
         raise ValueError("No reference pocket within the specified radius")
     if any(mask[i] for i in reference.incomplete_sidechains):

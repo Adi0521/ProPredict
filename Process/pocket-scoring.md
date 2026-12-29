@@ -117,3 +117,52 @@ A rejected structure yields a reason and exit code 1. Supply an independently
 curated original request. Deriving it from the file being checked can hide
 missing residues or incorrect chemistry. Readability alone leaves source
 quality, assembly curation, independence and pilot eligibility unverified.
+
+## Step 6 · Audit overlapping reference problems
+
+On December 29, 2026 the [reference audit](../benchmarks/reference_audit.py)
+reproduced the strict reader's first result for all 63 preliminary records.
+The [review table](pocket-reference-audit.csv) keeps one row per source ID.
+The queue came from the 428-record PoseBusters set in
+[Zenodo release 8278563](https://zenodo.org/records/8278563). The metadata
+screen looked for a single human protein entity, a preferred monomer,
+X-ray resolution at most 2.5 Å, one protein copy and one copy of the
+specified ligand, with no flagged mutation or nonstandard sequence.
+Membership in this historical queue does not imply independent eligibility.
+
+Among the 54 records rejected **first** for incomplete occupancy, the
+following groups are mutually exclusive. The pocket uses the scorer's
+inclusive 6 Å rule. A residue counts if any of its observed heavy atoms
+falls inside that radius, even if a different atom has incomplete occupancy.
+Backbone means any N, CA, C or O used by the whole-receptor alignment.
+
+| Incomplete occupancy observed in | Records |
+|---|---:|
+| Both a pocket residue and the alignment backbone | 29 |
+| Alignment backbone only, outside the pocket | 19 |
+| Pocket residue, with a complete alignment backbone | 1 |
+| Only sidechains outside the pocket | 5 |
+
+The last five include two records with zero occupancy, two with additional
+non-water hetero residues, and one with both. Removing the distant sidechain
+check alone leaves issues for review in all five. Across all 63 records,
+55 have incomplete protein occupancy. One of those failed another check
+first. The CSV flags overlap. Non-water hetero residues occur in 47 records,
+including 19 with a hetero heavy atom near the reference ligand. A residual
+hydrogen-only entry is recorded separately. Waters do not count.
+
+**Decision.** Retain the existing scoring rules and empty roster. The
+archive supplies processed structures. Absence of alternate-location flags
+there cannot establish that the original deposit had a single conformer.
+Review original deposited records for unresolved atoms and assembly
+correspondence, or expand the source pool before enrollment. No predictions,
+calibration results or holdout outcomes entered this review.
+
+To reproduce the table, provide the original `posebusters_paper_data.zip`.
+The command checks its SHA-256 digest. It reads only the source ID column
+of the committed queue and recomputes every finding from the archive.
+
+```sh
+python -m benchmarks.reference_audit "$ARCHIVE" Process/pocket-reference-audit.csv > /tmp/pocket-audit.csv
+cmp Process/pocket-reference-audit.csv /tmp/pocket-audit.csv
+```
