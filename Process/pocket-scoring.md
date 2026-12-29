@@ -51,3 +51,54 @@ The evaluator accepts only correspondences equivalent under the reference
 molecule's stereochemistry-aware graph symmetries. It leaves an ambiguous
 bond assignment or more than 4,096 matches unresolved. Five tests cover
 reordering, symmetry, mirrored coordinates and bad or conflicting inputs.
+
+## Step 4 · Score and rejoin a saved capture
+
+[The offline scorer](../benchmarks/pocket_scoring.py) has no runtime entry
+point. Supply the original system ID, the curated reference receptor and
+one matching ligand SDF in the same experimental coordinate frame. The
+reference chain is explicit. The original request JSON is required for
+worker output unless the capture already contains it.
+
+```sh
+python -m benchmarks.pocket_scoring "$CAPTURE" \
+  --system-id "$SYSTEM_ID" --request "$REQUEST_JSON" \
+  --receptor "$REFERENCE_PDB" --ligand "$REFERENCE_SDF" \
+  --reference-chain "$REFERENCE_CHAIN"
+```
+
+The command emits JSON to standard output. Keep the report outside the
+capture directory. The Python API returns `report.evaluation` for the pilot
+ledger and `report.scores` for per-candidate audit. Each score extends
+`OfflineReference` with continuous errors, pocket size, stereochemistry,
+validity results and any reason a label could not be assigned. The report
+includes both reference digests and the thresholds. Archive the source
+release, curation decisions and system-to-reference assignment separately.
+
+The provisional `monomer-static-v1` profile defines the pocket with **reference**
+heavy atoms within 6 Å of any reference ligand heavy atom. The joint label
+requires complete mapped pocket sidechains, matching stereochemistry, ligand
+RMSD at most 2 Å, pocket backbone RMSD at most 1.5 Å and all 14 applicable
+static checks from the pinned PoseBusters dock configuration. These cover
+loading, chemistry, local geometry, protein distances and volume overlap.
+Water and cofactor tests are outside the profile. The energy ratio is
+deferred because it requires generating conformers. This is a restricted
+pilot profile. A full validity assessment and final protocol remain open.
+
+A failed check gives a negative label. Missing or ambiguous correspondence,
+an incomplete validity report or an unusable reference gives a null label.
+A wrong system ID or altered capture aborts the join. The reader verifies
+the bank again and reconciles all attempts and candidates across both reads.
+Ineligible candidates stay in the report without a score. No reference
+labels or structures are passed to a worker.
+
+### Verification on December 29, 2026
+
+The [integration controls](../tests/test_pocket_scoring.py) re-encode the
+stored fixture for a positive control and displace the reference ligand for
+a negative control. They retain all three attempts and both candidates.
+A 3 Å displacement gave 3.00 Å ligand error and a negative label. One
+public receptor, 7RUI_7QZ, passed the preliminary parser check. Its own
+archived SDF and protein yielded 23 pocket residues and 14 passing static
+checks in a self-comparison. None of these controls measure prediction
+accuracy. No pilot enrollment, inference or holdout access took place.

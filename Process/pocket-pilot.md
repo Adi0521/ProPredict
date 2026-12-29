@@ -150,3 +150,9 @@ All 36 focused tests passed. The broader offline suite passed 321 tests
 with three integration tests deselected. The separate Boltz run passed 24
 tests with two skips. Ruff lint and formatting checks passed. The draft
 example printed `0 0` for enrolled and attempted systems.
+
+## Offline evaluator follow-up
+
+[Offline pocket scoring](pocket-scoring.md) documents the provisional
+single-chain evaluator, its static controls and the reference curation
+blocker. The pilot roster stays empty until independent review.

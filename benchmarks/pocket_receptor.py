@@ -9,6 +9,8 @@ from io import StringIO
 import numpy as np
 from Bio import BiopythonWarning
 from Bio.PDB import PDBIO, MMCIFParser, PDBParser, Select
+from Bio.PDB.ic_data import residue_atom_bond_state
+from Bio.PDB.PDBExceptions import PDBIOException
 from Bio.PDB.Polypeptide import is_aa
 from Bio.SeqUtils import seq1
 
@@ -21,6 +23,7 @@ class Receptor:
     heavy_atoms: tuple[np.ndarray, ...]
     pdb_block: str
     ligand_atoms: tuple[tuple[str, str, np.ndarray], ...]
+    incomplete_sidechains: tuple[int, ...] = ()
 
 
 _BACKBONE = ("N", "CA", "C", "O")
@@ -126,10 +129,19 @@ def parse_receptor(data: bytes, *, candidate: bool, chain_id: str, sequence: str
 
     backbone_rows = []
     heavy_atoms = []
-    for residue in residues:
+    incomplete = []
+    for index, residue in enumerate(residues):
         atoms = {atom.name: atom for atom in residue}
         if any(name not in atoms for name in _BACKBONE):
             raise ValueError("every protein residue must have complete N, CA, C, O backbone")
+        code = observed[index]
+        expected = set(residue_atom_bond_state.get(code, {}))
+        if code != "G":
+            expected.add("CB")
+        if not expected.issubset(atoms):
+            incomplete.append(index)
+        if any(atoms[name].element.upper() != name[0] for name in set(_BACKBONE).union(expected) if name in atoms):
+            raise ValueError("Unexpected protein atom element")
         backbone_rows.append(np.stack([atoms[name].coord for name in _BACKBONE]))
         heavy = [atom.coord.copy() for atom in residue if atom.element.upper() not in {"H", "D"}]
         if not heavy:
@@ -148,5 +160,8 @@ def parse_receptor(data: bytes, *, candidate: bool, chain_id: str, sequence: str
     io = PDBIO()
     io.set_structure(model)
     output = StringIO()
-    io.save(output, select=_ProteinOnly(chain_id), write_end=False)
-    return Receptor(backbone, tuple(heavy_atoms), output.getvalue(), ligand_atoms)
+    try:
+        io.save(output, select=_ProteinOnly(chain_id), write_end=False)
+    except PDBIOException as exc:
+        raise ValueError("Cannot represent the receptor as a PDB") from exc
+    return Receptor(backbone, tuple(heavy_atoms), output.getvalue(), ligand_atoms, tuple(incomplete))
