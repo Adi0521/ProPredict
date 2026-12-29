@@ -149,3 +149,38 @@ def test_missing_reference_sidechains_cannot_receive_a_pass():
     score = scoring.score_capture(BANK, **params).scores[0]
     assert score.reference_label is None
     assert "sidechain" in score.unresolved
+
+
+@pytest.mark.parametrize("offset, readable", [(0, True), (100, False)])
+def test_reference_preflight_never_reads_candidate_bank(tmp_path, monkeypatch, capsys, offset, readable):
+    params = controls(offset)
+    receptor, ligand = tmp_path / "protein.pdb", tmp_path / "ligand.sdf"
+    receptor.write_bytes(params["receptor_pdb"])
+    ligand.write_bytes(params["ligand_sdf"])
+    monkeypatch.setattr(scoring, "read_offline_capture", lambda *args, **kwargs: pytest.fail("read a capture"))
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "score",
+            "--reference-only",
+            "--request",
+            str(BANK / "request.json"),
+            "--receptor",
+            str(receptor),
+            "--ligand",
+            str(ligand),
+            "--reference-chain",
+            "A",
+        ],
+    )
+    if readable:
+        scoring.main()
+    else:
+        with pytest.raises(SystemExit) as error:
+            scoring.main()
+        assert error.value.code == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["reference_readable"] is readable
+    assert ("reason" in report) != readable
+    assert "reference_label" not in report

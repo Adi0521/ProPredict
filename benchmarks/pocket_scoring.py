@@ -134,6 +134,20 @@ def _score(key, data, request, reference, ligand, mask) -> PocketScore:
     return PocketScore(**key, **details, reference_label=passed)
 
 
+def prepare_reference(
+    request: RequestedIdentity, receptor_pdb: bytes, ligand_sdf: bytes, reference_chain: str
+) -> tuple[Receptor, Chem.Mol, np.ndarray]:
+    """Check the reference using only the original request and offline data."""
+    if not request.ligand_identity or len(request.assembly_identity) != 1:
+        raise ValueError("Scoring requires a monomer and one ligand")
+    reference = parse_receptor(
+        receptor_pdb, candidate=False, chain_id=reference_chain, sequence=request.sequence_identity
+    )
+    ligand = reference_ligand(ligand_sdf, request.ligand_identity)
+    mask = _pocket(reference, ligand.GetConformer().GetPositions())
+    return reference, ligand, mask
+
+
 def score_capture(
     directory: Path,
     *,
@@ -151,14 +165,8 @@ def score_capture(
     bank = read_offline_capture(root, request=request)
     if system_id != bank.record.system_id:
         raise ValueError("Wrong reference system")
-    if not request.ligand_identity or len(request.assembly_identity) != 1:
-        raise ValueError("Scoring requires a monomer and one ligand")
     try:
-        reference = parse_receptor(
-            receptor_pdb, candidate=False, chain_id=reference_chain, sequence=request.sequence_identity
-        )
-        ligand = reference_ligand(ligand_sdf, request.ligand_identity)
-        mask = _pocket(reference, ligand.GetConformer().GetPositions())
+        reference, ligand, mask = prepare_reference(request, receptor_pdb, ligand_sdf, reference_chain)
         problem = None
     except (ValueError, RuntimeError) as exc:
         problem = f"reference: {exc}"
@@ -189,20 +197,39 @@ def score_capture(
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("capture", type=Path)
-    parser.add_argument("--system-id", required=True)
+    parser.add_argument("capture", type=Path, nargs="?")
+    parser.add_argument("--system-id")
+    parser.add_argument(
+        "--reference-only", action="store_true", help="Check input files before collecting any captures"
+    )
     parser.add_argument("--request", type=Path, help="Original identity JSON if absent in the capture")
     parser.add_argument("--receptor", type=Path, required=True)
     parser.add_argument("--ligand", type=Path, required=True)
     parser.add_argument("--reference-chain", required=True)
     args = parser.parse_args()
+    if args.reference_only:
+        if args.capture or args.system_id or not args.request:
+            parser.error("--reference-only needs --request and no capture or system ID")
+    elif not args.capture or not args.system_id:
+        parser.error("provide a capture and --system-id, or use --reference-only")
+    request = RequestedIdentity.model_validate_json(args.request.read_bytes()) if args.request else None
+    receptor = args.receptor.read_bytes()
+    ligand = args.ligand.read_bytes()
+    if args.reference_only:
+        try:
+            _, _, mask = prepare_reference(request, receptor, ligand, args.reference_chain)
+        except (ValueError, RuntimeError) as exc:
+            print(json.dumps({"profile": PROFILE, "reference_readable": False, "reason": str(exc)}))
+            raise SystemExit(1) from exc
+        print(json.dumps({"profile": PROFILE, "reference_readable": True, "pocket_residues": int(mask.sum())}))
+        return
     report = score_capture(
         args.capture,
         system_id=args.system_id,
-        receptor_pdb=args.receptor.read_bytes(),
-        ligand_sdf=args.ligand.read_bytes(),
+        receptor_pdb=receptor,
+        ligand_sdf=ligand,
         reference_chain=args.reference_chain,
-        request=RequestedIdentity.model_validate_json(args.request.read_bytes()) if args.request else None,
+        request=request,
     )
     print(json.dumps(report.as_dict(), default=str, allow_nan=False, indent=2))
 

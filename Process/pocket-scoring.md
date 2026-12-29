@@ -102,3 +102,18 @@ public receptor, 7RUI_7QZ, passed the preliminary parser check. Its own
 archived SDF and protein yielded 23 pocket residues and 14 passing static
 checks in a self-comparison. None of these controls measure prediction
 accuracy. No pilot enrollment, inference or holdout access took place.
+
+## Step 5 · Check references before prediction
+
+```sh
+python -m benchmarks.pocket_scoring --reference-only \
+  --request "$REQUEST_JSON" --receptor "$REFERENCE_PDB" \
+  --ligand "$REFERENCE_SDF" --reference-chain "$REFERENCE_CHAIN"
+```
+
+This mode reads no capture. It uses the same request, receptor, ligand and
+pocket checks as the scorer. A readable reference yields a pocket size.
+A rejected structure yields a reason and exit code 1. Supply an independently
+curated original request. Deriving it from the file being checked can hide
+missing residues or incorrect chemistry. Readability alone leaves source
+quality, assembly curation, independence and pilot eligibility unverified.
