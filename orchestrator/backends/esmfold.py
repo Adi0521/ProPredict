@@ -126,7 +126,7 @@ def _call_esmfold_remote(sequence: str, seed: int = 0) -> StructurePrediction:
                 raise
 
 
-@record_backend("esmfold_local", lambda: {"model": ESMFOLD_MODEL_NAME})
+@record_backend("esmfold_local", lambda: {"model": ESMFOLD_MODEL_NAME}, partial_version=lambda: ESMFOLD_MODEL_NAME)
 def call_esmfold_local(sequence: str, seed: int = 0) -> StructurePrediction:
     """
     Run ESMFold locally via HuggingFace Transformers.

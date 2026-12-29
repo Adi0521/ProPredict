@@ -313,3 +313,32 @@ run passed 24 tests with two GPU skips. Ruff and whitespace checks passed.
 Compose configuration rendered with both flag settings. The installed Modal
 SDK loaded the application locally. These checks used mocked storage and
 did not start containers or deploy workers.
+
+## Step 12 · Issue #11 acceptance review · December 28, 2026
+
+The review of [issue #11](https://github.com/Adi0521/ProPredict/issues/11)
+found two gaps. An adapter that raised after writing files could lose the
+build label because it never returned a prediction. The recorder now checks
+the available local build information for retained outputs. If lookup fails,
+the version stays null and the original exception and files remain available.
+The shared fixtures also needed a direct comparison through the prediction
+core with capture off, capture alone and capture plus shadow checks.
+
+| Acceptance criterion | Evidence | Result |
+|---|---|---|
+| Invocation history and output identity | [Runtime tests](../tests/test_capture.py) cover retries, cache hits, repeated seeds and failures. [Artifact tests](../tests/test_capture_artifacts.py) retain partial outputs and distinguish ranks with identical content. | Passed offline |
+| Artifacts, units, builds, costs and lineage | [Replay tests](../tests/test_capture_replay.py) compare each output with its source attempt, rank, digest, evidence types, units and build. Artifact tests cover partial build lookup and transformed children. | Passed offline |
+| Live and shadow decisions | [Shadow tests](../tests/test_capture_shadow.py) cover failed and partial outputs, identical retries and ambiguous matches. Runtime tests check separate journals, skipped stages and unchanged live behavior. | Passed offline |
+| Shared fixture replay and compatibility | [Both fixtures](../tests/fixtures/candidate_contract/README.md) passed all three modes. Full response dictionaries, progress events, Redis calls and live selections matched. The offline reader verified published files and joined reference labels using fresh candidate IDs. | Passed offline |
+
+The comparison fixes the response clock and random draws. The synthetic
+adapter maps the fixture's `assembly-A` to the runtime chain `A`. Its
+higher-scoring incomplete output still wins live, and the shadow check
+identifies the single matching output. The recorded replay uses the real
+adapter parsers with stored model and CLI outputs. The build labels come
+from the fixture. Wall time measures the local replay. GPU cost stays unknown.
+
+The Step 11 suite passed 238 tests with three integrations deselected.
+The separate Boltz run passed 24 tests with two GPU skips. Repository-wide
+Ruff and whitespace checks passed. The review used no live services. Storage
+across a real worker restart and remote volume persistence remain untested.

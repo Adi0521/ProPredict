@@ -218,6 +218,7 @@ class CaptureRecorder:
         prediction: StructurePrediction | None,
         error: BaseException | None,
         settings: Callable[[], dict],
+        partial_version: Callable[[], str | None] | None = None,
     ) -> Candidate | None:
         """Never let accounting failures replace the backend result or exception."""
         self.attempt_count += 1
@@ -231,6 +232,12 @@ class CaptureRecorder:
             status = AttemptStatus.SUCCEEDED
             if error is not None:
                 status = AttemptStatus.PARTIAL if pending.entries else AttemptStatus.FAILED
+                # A retained file can outlive a call that never returned a prediction.
+                if status == AttemptStatus.PARTIAL and partial_version is not None:
+                    try:
+                        version = partial_version()
+                    except Exception as exc:
+                        logger.warning("Partial output build unavailable (%s)", type(exc).__name__)
             attempt = Attempt(
                 attempt_id=pending.attempt_id,
                 run_id=self.run_id,
@@ -355,7 +362,9 @@ def capture_relaxation(transform: Callable[[str], tuple[str, float]], pdb: str) 
     return updated, score, child
 
 
-def record_backend(backend: str, settings: Callable[[], dict] = dict):
+def record_backend(
+    backend: str, settings: Callable[[], dict] = dict, *, partial_version: Callable[[], str | None] | None = None
+):
     """Wrap a single invocation, inside any retry loop and outside adapter parsing."""
 
     def decorate(function):
@@ -382,7 +391,9 @@ def record_backend(backend: str, settings: Callable[[], dict] = dict):
             finally:
                 active_attempt.reset(token)
                 seed = kwargs.get("seed", args[seed_index] if len(args) > seed_index else default_seed)
-                recorder.record_attempt(pending, backend, seed, started_at, start, prediction, error, settings)
+                recorder.record_attempt(
+                    pending, backend, seed, started_at, start, prediction, error, settings, partial_version
+                )
 
         return tracked
 

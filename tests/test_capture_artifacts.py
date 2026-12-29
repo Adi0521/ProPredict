@@ -3,8 +3,9 @@
 import io
 import json
 import subprocess
+import sys
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -159,12 +160,14 @@ def test_partial_output_keeps_original_failure(recorder, monkeypatch, failure):
 
     monkeypatch.setattr(boltz.subprocess, "run", run)
     monkeypatch.setattr(boltz, "_cif_to_pdb", Mock(side_effect=ValueError("bad file")))
+    monkeypatch.setattr(boltz, "get_boltz_build_info", lambda: {"label": "fixture-build"})
     error = {"timeout": subprocess.TimeoutExpired, "nonzero": RuntimeError, "parse": ValueError}[failure]
     with pytest.raises(error):
         run_boltz()
     (attempt,) = rows(recorder, "attempts.jsonl", Attempt)
     (entry,) = files(recorder)
     assert attempt.status == "partial"
+    assert attempt.backend_version == "fixture-build"
     assert attempt.failure_reason == error.__name__
     assert entry.attempt_id == attempt.attempt_id
     assert capture.active_attempt.get() is None
@@ -175,6 +178,21 @@ def test_partial_output_keeps_original_failure(recorder, monkeypatch, failure):
     assert published.attempts == (attempt,)
     assert len(published.matching_candidates(**REQUEST)) == 1
     assert published.eligible_candidates(**REQUEST) == ()
+
+
+def test_missing_partial_build_does_not_mask_error_or_drop_attempt(recorder, monkeypatch, caplog):
+    def run(cmd, **kwargs):
+        fake_outputs(cmd, {"input_model_0.cif": b"partial"})
+        raise subprocess.TimeoutExpired(cmd, 1)
+
+    monkeypatch.setattr(boltz.subprocess, "run", run)
+    monkeypatch.setattr(boltz, "get_boltz_build_info", Mock(side_effect=OSError("private detail")))
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_boltz()
+    (attempt,) = recorder.snapshot().attempts
+    assert attempt.status == "partial" and attempt.backend_version is None
+    assert attempt.failure_reason == "TimeoutExpired"
+    assert "private detail" not in caplog.text
 
 
 def test_artifact_failure_does_not_drop_siblings_or_change_response(recorder, monkeypatch, native_files):
@@ -207,6 +225,20 @@ def test_corrupt_duplicate_is_detected(recorder):
     with pytest.raises(ValueError, match="digest mismatch"):
         save()
     assert not list((recorder.store.directory / "artifacts").glob("*.tmp"))
+
+
+def test_local_partial_output_records_configured_checkpoint(recorder, monkeypatch):
+    model = Mock()
+    model.parameters.return_value = iter([Mock(device="cpu")])
+    model.output_to_pdb.return_value = ["ATOM      1  N   MET A   1\n"]
+    monkeypatch.setitem(sys.modules, "torch", MagicMock())
+    monkeypatch.setattr(esmfold, "ESMFOLD_MODEL_NAME", "fixture-checkpoint")
+    monkeypatch.setattr(esmfold, "_get_esmfold_local", lambda: (model, Mock(return_value={})))
+    with pytest.raises(ValueError, match="No CA atoms"):
+        esmfold.call_esmfold_local("fixture")
+    (attempt,) = recorder.snapshot().attempts
+    assert attempt.status == "partial" and attempt.backend_version == "fixture-checkpoint"
+    assert recorder.candidates[0].confidence_artifacts == ()
 
 
 def test_local_pdb_embedded_confidence_shares_storage(recorder):

@@ -188,6 +188,7 @@ def _build_boltz_input(
         "sampling_steps": BOLTZ_SAMPLING_STEPS,
         "msa": BOLTZ_USE_MSA,
     },
+    partial_version=lambda: get_boltz_build_info()["label"],
 )
 def call_boltz(
     sequence: str,
