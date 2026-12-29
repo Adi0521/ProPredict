@@ -41,6 +41,7 @@ htmlcov/
 *.swp
 
 # ---- ProPredict run artifacts (don't commit prediction outputs) ----
+/captures/
 # Sample/scratch structures and intermediate files produced by local runs.
 result.pdb
 myprotein.pdb

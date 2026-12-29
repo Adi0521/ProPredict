@@ -1,3 +1,4 @@
+import io
 import logging
 import time
 from typing import List
@@ -12,6 +13,7 @@ from config import (
     ESMFOLD_TIMEOUT,
 )
 from models.schemas import StructurePrediction
+from orchestrator.capture import active_attempt, record_backend
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +56,55 @@ def _parse_plddt_from_pdb(pdb_string: str) -> List[float]:
     return scores
 
 
+def _capture_pdb(text: str, has_scores: bool, response: requests.Response | None = None) -> None:
+    attempt = active_attempt.get()
+    if attempt is None:
+        return
+    try:
+        # Avoid archiving error pages served with a successful HTTP status.
+        if not any(line.startswith(("ATOM  ", "HETATM")) for line in text.splitlines()):
+            return
+        content = response.content if response is not None else text.encode("utf-8")
+        # The same file stores coordinates and raw confidence in different units.
+        entry = attempt.preserve(io.BytesIO(content), "prediction.pdb", None, "structure", "angstrom")
+        if has_scores:
+            attempt.link_embedded_confidence(entry)
+    except Exception as exc:
+        attempt.report_error(exc)
+
+
+@record_backend("esmfold_remote", lambda: {"timeout": ESMFOLD_TIMEOUT, "retries": ESMFOLD_RETRIES})
+def _request_esmfold_once(sequence: str, seed: int = 0) -> StructurePrediction:
+    response = requests.post(
+        ESMFOLD_API_URL,
+        data=sequence,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        timeout=ESMFOLD_TIMEOUT,
+    )
+    response.raise_for_status()
+
+    pdb_string = response.text
+    plddt_scores = _parse_plddt_from_pdb(pdb_string)
+    _capture_pdb(pdb_string, bool(plddt_scores), response)
+
+    if not plddt_scores:
+        raise ValueError("No CA atoms found in ESMFold PDB output — response may be malformed")
+
+    mean_plddt = sum(plddt_scores) / len(plddt_scores)
+    logger.info(f"ESMFold remote call succeeded. Mean pLDDT: {mean_plddt:.2f}")
+
+    return StructurePrediction(
+        structure_pdb=pdb_string,
+        plddt_scores=plddt_scores,
+        mean_plddt=mean_plddt,
+        seed=seed,
+        model_name="esmfold",
+        # The hosted API does not report which checkpoint served the request, so
+        # name the endpoint rather than invent a version we cannot verify.
+        backend_version=f"esmatlas-api:{ESMFOLD_API_URL}",
+    )
+
+
 def _call_esmfold_remote(sequence: str, seed: int = 0) -> StructurePrediction:
     """
     Call the ESMFold REST API with retries (fallback when ESMFOLD_LOCAL=False).
@@ -65,34 +116,7 @@ def _call_esmfold_remote(sequence: str, seed: int = 0) -> StructurePrediction:
     for attempt in range(ESMFOLD_RETRIES):
         try:
             logger.info(f"ESMFold API call attempt {attempt + 1}/{ESMFOLD_RETRIES}")
-            response = requests.post(
-                ESMFOLD_API_URL,
-                data=sequence,
-                headers={"Content-Type": "application/x-www-form-urlencoded"},
-                timeout=ESMFOLD_TIMEOUT,
-            )
-            response.raise_for_status()
-
-            pdb_string = response.text
-            plddt_scores = _parse_plddt_from_pdb(pdb_string)
-
-            if not plddt_scores:
-                raise ValueError("No CA atoms found in ESMFold PDB output — response may be malformed")
-
-            mean_plddt = sum(plddt_scores) / len(plddt_scores)
-            logger.info(f"ESMFold remote call succeeded. Mean pLDDT: {mean_plddt:.2f}")
-
-            return StructurePrediction(
-                structure_pdb=pdb_string,
-                plddt_scores=plddt_scores,
-                mean_plddt=mean_plddt,
-                seed=seed,
-                model_name="esmfold",
-                # The hosted API does not report which checkpoint served the request, so
-                # name the endpoint rather than invent a version we cannot verify.
-                backend_version=f"esmatlas-api:{ESMFOLD_API_URL}",
-            )
-
+            return _request_esmfold_once(sequence, seed)
         except requests.exceptions.RequestException as e:
             logger.warning(f"ESMFold API call failed (attempt {attempt + 1}): {e}")
             if attempt < ESMFOLD_RETRIES - 1:
@@ -102,6 +126,7 @@ def _call_esmfold_remote(sequence: str, seed: int = 0) -> StructurePrediction:
                 raise
 
 
+@record_backend("esmfold_local", lambda: {"model": ESMFOLD_MODEL_NAME}, partial_version=lambda: ESMFOLD_MODEL_NAME)
 def call_esmfold_local(sequence: str, seed: int = 0) -> StructurePrediction:
     """
     Run ESMFold locally via HuggingFace Transformers.
@@ -125,6 +150,7 @@ def call_esmfold_local(sequence: str, seed: int = 0) -> StructurePrediction:
 
     pdb_string = model.output_to_pdb(output)[0]
     plddt_scores = _parse_plddt_from_pdb(pdb_string)
+    _capture_pdb(pdb_string, bool(plddt_scores))
 
     if not plddt_scores:
         raise ValueError("No CA atoms found in ESMFold local output — model output may be malformed")

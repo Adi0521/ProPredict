@@ -1,3 +1,5 @@
+import logging
+
 import modal
 from modal import App, Image, Secret
 
@@ -151,14 +153,21 @@ app = App("propredict", image=image)
 #     LOG_LEVEL=INFO
 secrets = [Secret.from_name("propredict-secrets")]
 
+# Capture flags come from propredict-secrets. Pin the destination to the
+# worker mount even when the shared secret includes a local development path.
+CAPTURE_MOUNT = "/var/lib/propredict/captures"
+capture_volume = modal.Volume.from_name("propredict-candidate-captures", create_if_missing=True)
+
 
 @app.function(
     timeout=1800,
-    secrets=secrets,
+    secrets=[*secrets, Secret.from_dict({"CANDIDATE_CAPTURE_DIR": CAPTURE_MOUNT})],
+    volumes={CAPTURE_MOUNT: capture_volume},
     gpu="A10G",
 )
 def run_prediction(request_data: dict) -> dict:
     """Worker function — replaces the Celery worker in production."""
+    from config import CANDIDATE_CAPTURE_ENABLED
     from orchestrator.progress import PROGRESS_DICT_NAME
     from orchestrator.tasks import _run_prediction_core
 
@@ -185,6 +194,12 @@ def run_prediction(request_data: dict) -> dict:
                 del progress[run_id]
             except Exception:
                 pass
+        # The core has closed its files, including on failure or interruption.
+        if CANDIDATE_CAPTURE_ENABLED:
+            try:
+                capture_volume.commit()
+            except Exception as exc:
+                logging.getLogger(__name__).warning("Candidate capture volume commit failed (%s)", type(exc).__name__)
 
 
 @app.function(secrets=secrets)

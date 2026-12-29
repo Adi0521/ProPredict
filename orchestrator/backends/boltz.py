@@ -3,8 +3,10 @@ import io
 import json
 import logging
 import os
+import re
 import subprocess
 import tempfile
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from config import (
@@ -15,8 +17,54 @@ from config import (
 )
 from models.schemas import StructurePrediction
 from orchestrator.backends.esmfold import _parse_plddt_from_pdb
+from orchestrator.capture import active_attempt, record_backend
 
 logger = logging.getLogger(__name__)
+
+
+# Only prediction artifacts from the adapter's fixed input.yaml. Exclude inputs,
+# intermediate features, logs and auxiliary files even if their suffix matches.
+_OUTPUTS = (
+    (re.compile(r"input_model_(\d+)\.cif"), "structure", "angstrom"),
+    (re.compile(r"(?:confidence_input|input_confidence)_model_(\d+)\.json"), "confidence_summary", "mixed"),
+    (re.compile(r"plddt_input_model_(\d+)\.npz"), "plddt", "fraction"),
+    (re.compile(r"pae_input_model_(\d+)\.npz"), "pae", "angstrom"),
+    (re.compile(r"pde_input_model_(\d+)\.npz"), "pde", "angstrom"),
+    # The pinned writer emits one affinity file for the top output only.
+    (re.compile(r"affinity_input\.json"), "affinity", "mixed"),
+)
+
+
+def _capture_outputs(out_dir: str, boltz_input: dict) -> None:
+    attempt = active_attempt.get()
+    if attempt is None:
+        return
+    try:
+        # Identities are declarations from this invocation, not the outer request.
+        protein, *others = boltz_input["sequences"]
+        chains = protein["protein"]["id"]
+        attempt.assembly = chains if isinstance(chains, str) else ",".join(chains)
+        ligands = [entity["ligand"]["smiles"] for entity in others]
+        if ligands:
+            attempt.ligand = ligands[0] if len(ligands) == 1 else json.dumps(ligands, separators=(",", ":"))
+        root = Path(out_dir)
+        for path in sorted(root.rglob("*")):
+            if "predictions" not in path.relative_to(root).parts or path.is_symlink():
+                continue
+            for pattern, kind, units in _OUTPUTS:
+                match = pattern.fullmatch(path.name)
+                if match is None:
+                    continue
+                try:
+                    rank = int(match[1]) if match.groups() else 0
+                    if path.is_file():
+                        with path.open("rb") as source:
+                            attempt.preserve(source, path.name, rank, kind, units)
+                except Exception as exc:
+                    attempt.report_error(exc)
+                break
+    except Exception as exc:
+        attempt.report_error(exc)
 
 
 def _cif_to_pdb(cif_path: str) -> str:
@@ -133,6 +181,15 @@ def _build_boltz_input(
     return boltz_input, affinity_binder
 
 
+@record_backend(
+    "boltz2",
+    lambda: {
+        "diffusion_samples": BOLTZ_DIFFUSION_SAMPLES,
+        "sampling_steps": BOLTZ_SAMPLING_STEPS,
+        "msa": BOLTZ_USE_MSA,
+    },
+    partial_version=lambda: get_boltz_build_info()["label"],
+)
 def call_boltz(
     sequence: str,
     context: Optional[Dict[str, Any]] = None,
@@ -198,7 +255,11 @@ def call_boltz(
         if BOLTZ_USE_MSA:
             cmd += ["--use_msa_server", "--msa_server_url", BOLTZ_MSA_SERVER_URL]
         logger.info(f"Running Boltz-2: {' '.join(cmd)}")
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+        finally:
+            # Timeouts and nonzero exits can leave usable diagnostic files behind.
+            _capture_outputs(out_dir, boltz_input)
         if proc.returncode != 0:
             raise RuntimeError(f"Boltz-2 failed (exit {proc.returncode}): {proc.stderr[-2000:]}")
 

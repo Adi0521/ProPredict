@@ -28,6 +28,7 @@ from config import (
 from models.schemas import PostProcessingResult, StructurePrediction
 from orchestrator.backends.boltz import call_boltz
 from orchestrator.backends.esmfold import call_esmfold_api
+from orchestrator.capture import active_capture, capture_relaxation, note_selection
 from orchestrator.mutation_scan import score_candidate_mutations
 from orchestrator.mutation_search import score_only_oracle, search_and_validate
 from orchestrator.scoring import compute_post_processing, count_clashes
@@ -358,7 +359,10 @@ def _execute_agent_tool(
         if not ROSETTA_ENABLED:
             return json.dumps({"error": "ROSETTA_ENABLED=False — cannot run relax"})
         try:
-            relaxed_pdb, score = run_rosetta_relax(state["current_pdb"])
+            relaxed_pdb, score, child = capture_relaxation(run_rosetta_relax, state["current_pdb"])
+            recorder = active_capture.get()
+            if recorder is not None:
+                recorder.adopt(child, relaxed_pdb)
             state["current_pdb"] = relaxed_pdb
             state["rosetta_energy"] = score
             state["num_clashes"] = count_clashes(state["current_pdb"])
@@ -428,6 +432,7 @@ def _execute_agent_tool(
             if not preds:
                 return json.dumps({"error": "All Boltz-2 seeds failed"})
             best = max(preds, key=lambda p: p.mean_plddt)
+            note_selection(best, preds)
             state["current_pdb"] = best.structure_pdb
             state["plddt_scores"] = best.plddt_scores
             state["mean_plddt"] = best.mean_plddt
@@ -613,6 +618,7 @@ def _execute_agent_tool(
             return json.dumps({"error": f"re-prediction failed, mutation not applied: {e}"})
 
         state["sequence"] = mutated_seq
+        note_selection(pred)
         state["current_pdb"] = pred.structure_pdb
         state["plddt_scores"] = pred.plddt_scores
         state["mean_plddt"] = pred.mean_plddt
@@ -660,17 +666,25 @@ def run_agent_refinement(
         (PostProcessingResult, updated_pdb_or_None)
         updated_pdb is non-None when the agent ran Rosetta relax.
     """
+    recorder = active_capture.get()
+    if recorder is not None:
+        recorder.trace.settings.update(agent_model=AGENT_MODEL, agent_iterations=AGENT_MAX_ITERATIONS)
     try:
         import anthropic
     except ImportError:
+        if recorder is not None:
+            recorder.trace.skip("agent", "missing_dependency", "Agent package unavailable. Used threshold scoring.")
         logger.warning("anthropic not installed — falling back to threshold logic (pip install anthropic)")
         return compute_post_processing(prediction), None
 
     if not AGENT_API_KEY:
+        if recorder is not None:
+            recorder.trace.skip("agent", "unconfigured", "Agent credentials unavailable. Used threshold scoring.")
         logger.warning("AGENT_API_KEY not set — falling back to threshold logic")
         return compute_post_processing(prediction), None
 
     num_clashes = count_clashes(prediction.structure_pdb)
+    note_selection(prediction)
 
     state: Dict[str, Any] = {
         "current_pdb": prediction.structure_pdb,
@@ -737,6 +751,7 @@ def run_agent_refinement(
     client = anthropic.Anthropic(**client_kwargs)
     messages: List[Dict[str, Any]] = [{"role": "user", "content": user_msg}]
 
+    requested_tools = set()
     for iteration in range(AGENT_MAX_ITERATIONS):
         logger.info(f"Agent iteration {iteration + 1}/{AGENT_MAX_ITERATIONS}")
 
@@ -750,6 +765,8 @@ def run_agent_refinement(
         messages.append({"role": "assistant", "content": response.content})
 
         if response.stop_reason == "end_turn":
+            if recorder is not None:
+                recorder.trace.observe("agent_no_decision", "The agent ended without a terminal tool.", "warning")
             logger.warning("Agent ended without terminal tool — defaulting to escalate")
             state["terminal_tool"] = "escalate_structure"
             state["agent_reasoning"] = "Agent completed without an explicit terminal decision"
@@ -761,6 +778,10 @@ def run_agent_refinement(
                 if block.type != "tool_use":
                     continue
                 result_str = _execute_agent_tool(block.name, block.input, state)
+                if recorder is not None:
+                    requested_tools.add(block.name)
+                    if block.name in ("run_simulation", "run_rosetta_relax", "run_boltz_prediction"):
+                        recorder.trace.observe("agent_tool", f"The agent requested {block.name}.")
                 logger.info(f"Tool '{block.name}' -> {result_str[:120]}...")
                 tool_results.append(
                     {
@@ -775,10 +796,20 @@ def run_agent_refinement(
                 logger.info(f"Agent terminal decision: {state['terminal_tool']}")
                 break
     else:
+        if recorder is not None:
+            recorder.trace.observe("agent_budget", "The agent reached its iteration limit.", "warning")
         logger.warning(f"Agent hit max iterations ({AGENT_MAX_ITERATIONS}) — escalating")
         state["terminal_tool"] = "escalate_structure"
         state["agent_reasoning"] = f"Max iterations ({AGENT_MAX_ITERATIONS}) reached without decision"
 
+    if recorder is not None:
+        if "run_simulation" in requested_tools and not (OPENMM_ENABLED or GROMACS_ENABLED):
+            recorder.trace.skip("simulation", "disabled", "Both simulation backends were disabled.")
+        for name, stage in (("run_simulation", "simulation"), ("run_rosetta_relax", "relaxation")):
+            if name not in requested_tools and stage not in recorder.trace.skipped:
+                recorder.trace.skip(stage, "not_requested", "The agent did not request this tool.")
+        if state["terminal_tool"] in requested_tools:
+            recorder.trace.observe("agent_terminal", "The agent explicitly selected a terminal tool.")
     score = state["mean_plddt"] - (state["num_clashes"] * 5.0)
     decision = "accept" if state["terminal_tool"] == "accept_structure" else "escalate"
 

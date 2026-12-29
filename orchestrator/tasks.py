@@ -30,6 +30,7 @@ from config import (
     ROSETTAFOLD_ENABLED,
 )
 from models.schemas import StructurePrediction
+from orchestrator import scoring
 from orchestrator.agent import run_agent_refinement
 from orchestrator.backends.boltz import call_boltz
 from orchestrator.backends.esmfold import (
@@ -37,6 +38,14 @@ from orchestrator.backends.esmfold import (
     call_esmfold_api,
 )
 from orchestrator.backends.stubs import call_openfold, call_rosettafold2
+from orchestrator.capture import (
+    RunOutcome,
+    active_capture,
+    capture_relaxation,
+    finish_capture,
+    note_selection,
+    start_capture,
+)
 from orchestrator.ensemble import align_and_compare_structures
 from orchestrator.progress import (
     STAGE_FINALIZING,
@@ -168,7 +177,27 @@ def _run_prediction_core(
 
     logger.info(f"Starting prediction task {run_id} (priority={priority})")
 
+    recorder = start_capture(run_id, sequence, context)
+    capture_token = active_capture.set(recorder)
+    outcome: RunOutcome = "interrupted"
     try:
+        if recorder is not None:
+            recorder.trace.settings = {
+                "agent": AGENT_ENABLED,
+                "accept": scoring.PLDDT_ACCEPT_THRESHOLD,
+                "refine": scoring.PLDDT_REFINE_THRESHOLD,
+                "simulation_rmsd_max_nm": scoring.SIM_RMSD_MAX_NM,
+                "simulation_rg_divergence_factor": scoring.SIM_RG_DIVERGENCE_FACTOR,
+                "iterations": REFINEMENT_MAX_ITERATIONS,
+                "plateau_delta": REFINEMENT_PLDDT_PLATEAU_DELTA,
+                "seeds": ENSEMBLE_NUM_SEEDS,
+                "boltz2": BOLTZ_ENABLED,
+                "rosettafold2": ROSETTAFOLD_ENABLED,
+                "openfold": OPENFOLD_ENABLED,
+                "relaxation": ROSETTA_ENABLED,
+                "openmm": OPENMM_ENABLED,
+                "gromacs": GROMACS_ENABLED,
+            }
         cache_key = generate_cache_key(sequence, context, pipeline=priority)
 
         # Cache check — return immediately on hit
@@ -176,8 +205,19 @@ def _run_prediction_core(
             cached = _get_redis().get(f"{REDIS_CACHE_PREFIX}{cache_key}")
             if cached:
                 logger.info(f"Cache hit for {run_id} (key {cache_key[:12]}…)")
-                return json.loads(cached)
+                cached_result = json.loads(cached)
+                if recorder is not None:
+                    recorder.cache_lookup = "hit"
+                    recorder.cache_source = cache_key
+                    if isinstance(cached_result, dict) and isinstance(cached_result.get("run_id"), str):
+                        recorder.cached_run_id = cached_result["run_id"]
+                outcome = "cache_hit"
+                return cached_result
+            if recorder is not None:
+                recorder.cache_lookup = "miss"
         except Exception as e:
+            if recorder is not None:
+                recorder.cache_lookup = "error"
             logger.warning(f"Cache lookup failed: {e}")
 
         # ---------------------------------------------------------------
@@ -185,6 +225,10 @@ def _run_prediction_core(
         # ---------------------------------------------------------------
         _emit(10, STAGE_FOLDING)
         predictions: List[StructurePrediction] = []
+        if recorder is not None:
+            for stage in ("boltz2", "rosettafold2", "openfold", "relaxation", "agent"):
+                if not recorder.trace.settings[stage]:
+                    recorder.trace.skip(stage, "disabled", "Disabled in the worker configuration.")
 
         # ESMFold (deterministic — one call suffices regardless of ENSEMBLE_NUM_SEEDS)
         p = call_esmfold_api(sequence, seed=0)
@@ -229,6 +273,7 @@ def _run_prediction_core(
 
         # Best prediction across all initial seeds/models
         best_prediction = max(predictions, key=lambda p: p.mean_plddt)
+        note_selection(best_prediction, predictions)
         models_used = {p.model_name for p in predictions}
         logger.info(
             f"Initial best: [{best_prediction.model_name}] seed={best_prediction.seed} "
@@ -250,14 +295,24 @@ def _run_prediction_core(
                 inter_model_data = align_and_compare_structures([p.structure_pdb for p in best_per_model.values()])
             except Exception as e:
                 logger.warning(f"Inter-model comparison failed: {e}")
+                if recorder is not None:
+                    recorder.trace.observe("comparison_failed", "Inter-model comparison failed.", "warning")
+        elif recorder is not None:
+            recorder.trace.skip("comparison", "single_backend", "Fewer than two distinct models returned results.")
 
         # ---------------------------------------------------------------
         # Step 2: Iterative refinement loop
         # ---------------------------------------------------------------
         _emit(40, STAGE_POST_PROCESSING)
         refinement_iterations = 0
+        if recorder is not None:
+            recorder.trace.observe(
+                "initial_selection", f"Selected the highest mean pLDDT among {len(predictions)} outputs."
+            )
         # When AGENT_ENABLED the Claude agent decides tools to invoke (replaces this loop).
         if AGENT_ENABLED:
+            if recorder is not None:
+                recorder.trace.skip("fixed_loop", "agent_enabled", "The agent path replaced fixed refinement.")
             logger.info("Running Claude agent refinement loop...")
             post_proc, updated_pdb = run_agent_refinement(
                 best_prediction,
@@ -274,6 +329,18 @@ def _run_prediction_core(
             logger.info(f"Agent decision: {post_proc.decision} — {post_proc.agent_reasoning or '(no reasoning)'}")
         else:
             post_proc = compute_post_processing(best_prediction)
+            if recorder is not None:
+                if post_proc.decision == "accept":
+                    recorder.trace.skip("refinement", "accepted", "The initial result was accepted.")
+                elif REFINEMENT_MAX_ITERATIONS <= 0:
+                    recorder.trace.skip("refinement", "budget", "No refinement iterations were available.")
+                recorder.record_decision(
+                    "initial",
+                    "Applied the initial mean pLDDT thresholds.",
+                    post_proc,
+                    threshold_mean=best_prediction.mean_plddt,
+                    more_work=post_proc.decision in ("refine", "escalate") and REFINEMENT_MAX_ITERATIONS > 0,
+                )
             logger.info(
                 f"Initial decision: {post_proc.decision} "
                 f"(pLDDT={best_prediction.mean_plddt:.2f}, clashes={post_proc.num_clashes})"
@@ -298,9 +365,12 @@ def _run_prediction_core(
                     try:
                         new_pred = call_boltz(sequence, context=context, seed=rand_seed)
                         predictions.append(new_pred)
+                        if recorder is not None:
+                            recorder.trace.consider(recorder.source_for(new_pred))
                         logger.info(f"[boltz2] refinement seed={rand_seed}: mean pLDDT={new_pred.mean_plddt:.2f}")
                         if new_pred.mean_plddt > best_prediction.mean_plddt:
                             best_prediction = new_pred
+                            note_selection(best_prediction)
                             improved = True
                     except (RuntimeError, FileNotFoundError, ValueError) as e:
                         logger.warning(f"Boltz-2 refinement seed={rand_seed} failed: {e}")
@@ -308,13 +378,19 @@ def _run_prediction_core(
                 # Strategy B: Rosetta relax on the current best structure
                 if ROSETTA_ENABLED:
                     try:
-                        relaxed_pdb, rosetta_score = run_rosetta_relax(best_prediction.structure_pdb)
+                        relaxed_pdb, rosetta_score, child = capture_relaxation(
+                            run_rosetta_relax, best_prediction.structure_pdb
+                        )
+                        if recorder is not None:
+                            recorder.trace.consider(child)
                         relaxed_plddt = _parse_plddt_from_pdb(relaxed_pdb)
                         if relaxed_plddt:
                             relaxed_mean = sum(relaxed_plddt) / len(relaxed_plddt)
                         else:
                             relaxed_mean = best_prediction.mean_plddt
                         if relaxed_mean >= best_prediction.mean_plddt:
+                            if recorder is not None:
+                                recorder.adopt(child, relaxed_pdb)
                             # See the note on the agent branch above: model_copy preserves
                             # affinity and backend_version, which the old field-by-field
                             # rebuild dropped on every relax.
@@ -336,7 +412,21 @@ def _run_prediction_core(
 
                 # Early exit: pLDDT plateau detection — stop if improvement < delta
                 plddt_delta = best_prediction.mean_plddt - prev_best_plddt
-                if not improved or plddt_delta < REFINEMENT_PLDDT_PLATEAU_DELTA:
+                plateau = not improved or plddt_delta < REFINEMENT_PLDDT_PLATEAU_DELTA
+                if recorder is not None:
+                    remaining = refinement_iterations < REFINEMENT_MAX_ITERATIONS
+                    if plateau:
+                        recorder.trace.observe("plateau", "The refinement loop reached its plateau stop condition.")
+                    elif not remaining and post_proc.decision != "accept":
+                        recorder.trace.observe("budget_exhausted", "The refinement iteration limit was reached.")
+                    recorder.record_decision(
+                        "refinement",
+                        f"Reassessed the current output after iteration {refinement_iterations}.",
+                        post_proc,
+                        threshold_mean=best_prediction.mean_plddt,
+                        more_work=not plateau and remaining and post_proc.decision in ("refine", "escalate"),
+                    )
+                if plateau:
                     logger.info(
                         f"Refinement plateau at iteration {refinement_iterations} "
                         f"(delta={plddt_delta:.3f}, threshold={REFINEMENT_PLDDT_PLATEAU_DELTA})"
@@ -395,12 +485,39 @@ def _run_prediction_core(
                     # Stage 4.5: validate the trajectory; escalate if it looks unphysical.
                     failure_reason = validate_simulation_metrics(sim_result)
                     if failure_reason:
+                        if recorder is not None:
+                            recorder.trace.observe(
+                                "simulation_validation_failed",
+                                "Simulation validation escalated the decision.",
+                                "warning",
+                            )
                         logger.warning(f"MD validation failed — escalating: {failure_reason}")
                         post_proc.validation_reason = failure_reason
                         post_proc.decision = "escalate"
+                    elif recorder is not None:
+                        recorder.trace.observe(
+                            "simulation_completed", "Simulation completed without a validation escalation."
+                        )
                 except RuntimeError as e:
+                    if recorder is not None:
+                        recorder.trace.observe("simulation_failed", "The simulation attempt failed.", "warning")
                     logger.warning(f"MD simulation skipped: {e}")
+            elif recorder is not None:
+                if not needs_md:
+                    recorder.trace.skip("simulation", "not_requested", "No membrane or ligand context was supplied.")
+                else:
+                    recorder.trace.skip("simulation", "disabled", "Both simulation backends were disabled.")
 
+        if recorder is not None:
+            fallback = AGENT_ENABLED and "agent" in recorder.trace.skipped
+            if fallback:
+                recorder.trace.skip("simulation", "agent_fallback", "The agent fallback only ran threshold scoring.")
+            recorder.record_decision(
+                "final",
+                "Recorded the live decision after all routing and validation.",
+                post_proc,
+                threshold_mean=best_prediction.mean_plddt if fallback else None,
+            )
         _emit(90, STAGE_FINALIZING)
 
         # Extract simulation_pdb from sim metrics (present when OpenMM ran);
@@ -438,14 +555,20 @@ def _run_prediction_core(
                 CACHE_TTL,
                 json.dumps(result),
             )
+            if recorder is not None:
+                recorder.cache_write = "stored"
             logger.info(f"Result cached (key {cache_key[:12]}…, TTL {CACHE_TTL}s)")
         except Exception as e:
+            if recorder is not None:
+                recorder.cache_write = "error"
             logger.warning(f"Cache store failed: {e}")
 
         logger.info(f"Task {run_id} completed. Decision: {post_proc.decision}")
+        outcome = "completed"
         return result
 
     except Exception as e:
+        outcome = "failed"
         logger.error(f"Prediction task {run_id} failed: {e}", exc_info=True)
         return {
             "run_id": run_id,
@@ -455,6 +578,9 @@ def _run_prediction_core(
             "context": context,
             "created_at": datetime.utcnow().isoformat(),
         }
+    finally:
+        active_capture.reset(capture_token)
+        finish_capture(recorder, outcome)
 
 
 @app.task(bind=True, base=CallbackTask)

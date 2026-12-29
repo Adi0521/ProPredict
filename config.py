@@ -2,7 +2,15 @@ import os
 
 from dotenv import load_dotenv
 
+# The Docker worker sees the host .env through its source bind mount. Preserve
+# explicit worker capture settings, especially the private volume destination.
+_capture_env = {
+    key: os.environ[key]
+    for key in ("CANDIDATE_CAPTURE_ENABLED", "CANDIDATE_CAPTURE_DIR", "CANDIDATE_SHADOW_ENABLED")
+    if key in os.environ
+}
 load_dotenv(override=True)
+os.environ.update(_capture_env)
 
 # API Configuration
 API_HOST = os.getenv("API_HOST", "0.0.0.0")
@@ -54,6 +62,11 @@ SIM_RG_DIVERGENCE_FACTOR = float(os.getenv("SIM_RG_DIVERGENCE_FACTOR", 3.0))  # 
 # Job Configuration
 JOB_TIMEOUT_SECONDS = int(os.getenv("JOB_TIMEOUT_SECONDS", 600))
 ENSEMBLE_NUM_SEEDS = int(os.getenv("ENSEMBLE_NUM_SEEDS", 1))
+
+# Optional run capture. Shadow decisions require an active capture.
+CANDIDATE_CAPTURE_ENABLED = os.getenv("CANDIDATE_CAPTURE_ENABLED", "False") == "True"
+CANDIDATE_CAPTURE_DIR = os.getenv("CANDIDATE_CAPTURE_DIR", "./captures")
+CANDIDATE_SHADOW_ENABLED = CANDIDATE_CAPTURE_ENABLED and os.getenv("CANDIDATE_SHADOW_ENABLED", "False") == "True"
 
 # Iterative refinement: re-predict with new seeds / relax until accept or budget exhausted
 REFINEMENT_MAX_ITERATIONS = int(os.getenv("REFINEMENT_MAX_ITERATIONS", 10))
