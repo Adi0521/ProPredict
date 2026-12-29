@@ -1,0 +1,9 @@
+{
+  "manifest_version": "pilot-manifest-v1",
+  "eligibility_version": "reference-eligibility-v1",
+  "split_policy_version": "grouped-splits-v1",
+  "ready": false,
+  "target_system_count": 20,
+  "planned_draws_per_system": 4,
+  "systems": []
+}
