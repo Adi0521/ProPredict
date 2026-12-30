@@ -85,3 +85,65 @@ The following directory digests use the PLINDER review convention.
 python -m benchmarks.foldbench_review captures/pilot13 > review.csv
 cmp review.csv Process/foldbench-review.csv
 ```
+
+## Step 3 · Measure how many separate groups FoldBench adds
+
+**FoldBench adds no new group containing a primary review.**
+[7UAD](https://www.rcsb.org/structure/7UAD) and the existing primary
+review [5KAB](https://www.rcsb.org/structure/5KAB) share the PLINDER
+sequence representative `5k9v.A` and pocket component `c193` at 50.
+Either label alone connects them. A different accession and ligand do
+not establish independent coverage under the study's grouping rule.
+
+Replay the [prior decisions](pocket-ligand-second-review.md), preserving
+links through all earlier tiers. Compare the 27 reviewed systems with
+a broader sensitivity check that also keeps the other 113 FoldBench
+interfaces inside the metadata screen. These extra rows can connect
+groups but cannot contribute primary reviews. The 387 accessions outside
+the broad screen remain outside this comparison. The broader check does
+not reconstruct every metadata rejection from the historical sources.
+
+| Groups containing primary reviews | Original queue | Add 27 reviewed | Include all 140 in scope |
+|---|---:|---:|---:|
+| Ligand cutoff 70 before pair review | 22 | 22 | 22 |
+| Second review | 19 | 19 | 18 |
+| Reconciled | 18 | 18 | 17 |
+| Keep links flagged by either review | 17 | 17 | 16 |
+| Full release ligand components at 50 | 12 | 11 | 11 |
+
+The [labels](foldbench-labels.csv) refer to the actual FoldBench ligand,
+including for the three mismatches. For 8GSJ the specified single ligand
+does not match the release's multicomponent annotation. Keep protein and
+exact-code evidence only. The other 139 have both ligand and pocket labels.
+
+### Why can the count fall?
+
+- No new direct ligand pair crosses starting groups among the 27 reviewed
+  additions. Under the separate full-release rule at 50, a sensitivity
+  record, 7FTI, connects two previously separate groups.
+- Among the 140, one new direct pair crosses starting groups at a published
+  score of 52.17. It joins C3S in [1S0X](https://www.rcsb.org/structure/1S0X)
+  to VQH in [8OKG](https://www.rcsb.org/structure/8OKG). The 8OKG system
+  has two ligand chains and fails the validation flag. I kept this
+  link provisionally in the broader pair-review scenarios. The
+  [C3S annotation](https://www.rcsb.org/ligand/C3S) and
+  [VQH annotation](https://www.rcsb.org/ligand/VQH) support shared steroid
+  chemistry. Common series provenance remains unresolved. Without this
+  link the broader conservative count is 17 and the reconciled count is
+  18. With it they are 16 and 17, respectively.
+
+The [comparison table](foldbench-overlap.csv) distinguishes new groups
+from changes in the number of existing groups. Blank direct-pair fields
+mean the policy uses release labels alone. Reproduce both tables with
+the [pinned label files](pocket-overlap.md) and
+[published score graph](pocket-ligand-links.md).
+
+```sh
+python -m benchmarks.foldbench_overlap captures/pilot13/sources --labels > labels.csv
+python -m benchmarks.foldbench_overlap captures/pilot13/sources > overlap.csv
+cmp labels.csv Process/foldbench-labels.csv
+cmp overlap.csv Process/foldbench-overlap.csv
+```
+
+Retain the existing quality rules. The independent coverage gap remains
+open. No Astex entries were reviewed or added in this step.
