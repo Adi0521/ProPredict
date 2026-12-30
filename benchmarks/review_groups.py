@@ -2,6 +2,10 @@
 
 from collections.abc import Mapping
 
+PROTEIN = ("sequence", "structure")
+EXACT = ("entry", "ccd")
+BASELINE = EXACT + PROTEIN + ("pocket_50", "ligand_50")
+
 
 def connected_groups(rows: Mapping[str, Mapping[str, str]], fields: tuple[str, ...]) -> dict[str, str]:
     """Map every row ID to its component's lexicographically smallest ID.

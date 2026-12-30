@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from benchmarks.review_groups import connected_groups
+from benchmarks.review_groups import BASELINE, PROTEIN, connected_groups
 
 AUDITS = Path(__file__).resolve().parents[1] / "Process"
 METRICS = {"pocket": "pocket_qcov", "ligand": "tanimoto_similarity_ecfp4_1024"}
@@ -15,9 +15,6 @@ CLUSTERS = {
     for name, metric in METRICS.items()
     for cutoff in (50, 70, 90)
 }
-PROTEIN = ("sequence", "structure")
-EXACT = ("entry", "ccd")
-BASELINE = EXACT + PROTEIN + ("pocket_50", "ligand_50")
 
 
 def _match_reviews(new, historical, annotations):
