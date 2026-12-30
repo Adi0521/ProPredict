@@ -72,3 +72,20 @@ count, the proportions strictly above the corresponding full-queue medians
 and the frequencies of gaps, additional components and pocket occupancy flags.
 These comparisons describe selection within an already filtered queue.
 No family assignments, prospective prevalence or generalization claim follow.
+
+## Step 2 · Apply the proposal to the historical queue
+
+The [review table](pocket-review-tiers.csv) records all 63 source IDs,
+using the same major version convention as the deposit audit. It preserves
+the strict reader result separately. Four records reached primary review,
+48 reached sensitivity review and 11 remain unresolved. Of the four, only
+one passed the current reader. The other three have additional components
+and missing terminal positions. The audit cannot determine their relevance
+to the measured endpoint. All four still require independent adjudication.
+
+Among the 48 sensitivity records, 40 have incomplete backbone occupancy,
+24 have incomplete pocket occupancy and 17 have internal gaps. These
+counts overlap. Among the 11 unresolved records the most frequent blocking
+reason is an unsupported residue (6). The table contains no enrollment or
+model outcomes. Reproduce it from the repository root with
+`python -m benchmarks.reference_tiers`.
