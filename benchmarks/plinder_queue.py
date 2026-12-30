@@ -60,6 +60,22 @@ def load_queue(root: Path) -> pd.DataFrame:
     The result preserves matching system rows, so an entry can appear more than
     once when distinct systems independently meet the source metadata criteria.
     """
+    broad, qualifying, sources = metadata_filters(root)
+    excluded = _excluded_accessions(Path(root))
+    broad = broad[~broad["entry_pdb_id"].str.lower().isin(excluded)]
+    selected = broad[["entry_pdb_id", "chain_length"]].merge(
+        qualifying, on="entry_pdb_id", how="inner", validate="one_to_many"
+    )
+    selected = selected.merge(sources, on="entry_pdb_id", how="left", validate="many_to_one")
+    if selected[["source_mmcif_major_revision", "source_mmcif_minor_revision"]].isna().any().any():
+        raise ValueError("matching entries are missing source revision metadata")
+    if selected["system_id"].duplicated().any():
+        raise ValueError("matching annotation rows must have unique system_id values")
+    return selected[_OUTPUT].sort_values(["entry_pdb_id", "system_id"], kind="stable").reset_index(drop=True)
+
+
+def metadata_filters(root: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Return broad single-protein entries, qualifying annotations and source revisions."""
     root = Path(root)
     metadata = _read(
         root,
@@ -105,8 +121,6 @@ def load_queue(root: Path) -> pd.DataFrame:
         ~chains["entry_pdb_id"].duplicated(keep=False) & chains["chain_receptor_type"].eq("protein")
     ]
 
-    metadata = metadata.copy()
-    metadata["_accession"] = metadata["entry_pdb_id"].str.lower()
     broad = metadata[
         metadata["entry_source_taxonomy_ids"].map(lambda ids: len(ids) > 0 and set(ids) == {9606})
         & metadata["entry_oligomeric_state"].eq("monomeric")
@@ -114,8 +128,12 @@ def load_queue(root: Path) -> pd.DataFrame:
         & metadata["entry_resolution"].gt(0)
         & metadata["entry_resolution"].le(2.5)
     ]
-    excluded = _excluded_accessions(root)
-    broad = broad[~broad["_accession"].isin(excluded)]
+    broad = broad.merge(
+        one_protein_chains[["entry_pdb_id", "chain_length"]],
+        on="entry_pdb_id",
+        how="inner",
+        validate="one_to_one",
+    )
 
     qualifying = annotations[
         annotations["system_receptor_type"].eq("protein")
@@ -125,13 +143,4 @@ def load_queue(root: Path) -> pd.DataFrame:
         & annotations["system_pass_validation_criteria"].eq(True)
         & annotations["ligand_is_proper"].eq(True)
     ]
-    selected = broad[["entry_pdb_id"]].merge(qualifying, on="entry_pdb_id", how="inner", validate="one_to_many")
-    selected = selected.merge(
-        one_protein_chains[["entry_pdb_id", "chain_length"]], on="entry_pdb_id", how="inner", validate="many_to_one"
-    )
-    selected = selected.merge(sources, on="entry_pdb_id", how="left", validate="many_to_one")
-    if selected[["source_mmcif_major_revision", "source_mmcif_minor_revision"]].isna().any().any():
-        raise ValueError("matching entries are missing source revision metadata")
-    if selected["system_id"].duplicated().any():
-        raise ValueError("matching annotation rows must have unique system_id values")
-    return selected[_OUTPUT].sort_values(["entry_pdb_id", "system_id"], kind="stable").reset_index(drop=True)
+    return broad, qualifying, sources
