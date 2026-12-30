@@ -163,3 +163,15 @@ The [tiered reference review](pocket-review-policy.md) identifies four
 records for primary review in the existing queue. All four have shorter
 declared sequences than the queue median. No eligibility version or pilot
 assignment has changed.
+
+## December 30, 2026 · Source selection accepted
+
+Review PLINDER 2026-09 first and use FoldBench for secondary comparison.
+The [source comparison](pocket-source-report.md) found broader coverage of
+longer proteins in PLINDER. Verify each reference against its versioned PDB
+deposit. Keep the historical PoseBusters archive and final benchmark distinct.
+
+This decision sets the order of source review. The tiered eligibility policy
+remains a draft, the roster is empty and prediction generation stays on hold.
+No endpoint, compute budget or split changed. No development, calibration or
+locked outcomes informed the decision.
