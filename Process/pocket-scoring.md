@@ -166,3 +166,7 @@ of the committed queue and recomputes every finding from the archive.
 python -m benchmarks.reference_audit "$ARCHIVE" Process/pocket-reference-audit.csv > /tmp/pocket-audit.csv
 cmp Process/pocket-reference-audit.csv /tmp/pocket-audit.csv
 ```
+
+The [deposit comparison](pocket-deposits.md) checks these first rejections
+against the original polymer coverage and retained atom records. Its scope
+is reference review only.
