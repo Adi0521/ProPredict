@@ -88,3 +88,49 @@ It is neither a full-text search of every paper nor a second human review.
 The common-feature category provides no clearance for separate partitions.
 A curator should review the seven unresolved pairs before treating any
 as independent.
+
+## Step 3 · How the calls affect feasibility
+
+**The available evidence does not establish 20 independent, eligible
+groups.** The two positive relationships leave 21 groups containing
+primary reviews, only one above the target before eligibility review.
+Keeping unresolved links together leaves 17. These are sensitivity
+comparisons on the reviewed links. No scenario is a frozen split rule.
+
+| Links added to the starting groups | Distinct pairs added | Groups with primary reviews |
+|---|---:|---:|
+| None, release ligand cutoff 70 | 0 | 22 |
+| Documented derivative and homolog | 2 | 21 |
+| Also include unresolved pairs | 9 | 17 |
+| Include all reviewed direct links in the interval | 24 | 17 |
+
+P11 accounts for the first reduction. P10 joins groups where only one
+contains primary reviews. Each of the following four connections reduces
+the count by one more. Two of the five pairs connect the same groups.
+
+| Priority for a second review | Records to compare | Question |
+|---|---|---|
+| P12 | [WOV](https://www.rcsb.org/structure/7KLX) and [GTQ](https://www.rcsb.org/structure/4E3D) | Is the common hydroxybenzoic acid core sufficient evidence of a shared series? |
+| P16 | [X76](https://www.rcsb.org/structure/3R1Y) and [11X](https://www.rcsb.org/structure/3FTW) | Does the shared fragment reflect a documented analogue relationship? |
+| P20 | [7IV](https://www.rcsb.org/structure/7VKG) and [O1J](https://www.rcsb.org/structure/7BDA) | Is the shared portion traceable to a common fragment series? |
+| P21 and P22 | [4YO](https://www.rcsb.org/structure/5C85) and [5GU](https://www.rcsb.org/structure/5DYC) against [1P8](https://www.rcsb.org/structure/4K60) | Is there evidence linking either BRPF1 compound to the chymase fragment? |
+
+P13 and P15 remain open even though their individual calls do not change
+this count. Reassess the impact if the queue changes. In the [earlier
+audit](pocket-ligand-links.md), allowing indirect paths through the full
+release at 50 reduced the count further to 12. The present review covers
+only direct pairs within the queue. It does not clear those outside paths.
+
+Reproduce the [scenarios](pocket-ligand-scenarios.csv) with
+`python -m benchmarks.ligand_series`. The calculation checks both
+endpoints against the original group labels and deposition lists,
+keeps paths through every tier and counts only connected groups with
+primary reviews. The first and last scenarios reproduce the independent
+score graph counts.
+
+**Recommendation.** Keep uncertain pairs together for planning and leave
+the cutoff open. Seek a second review of the five consequential pairs
+without showing the group counts or model outcomes to the reviewer.
+If 20 independent groups are essential, plan for additional reviewed
+sources. The feasibility pilot can still measure pipeline behavior with
+fewer groups if that limitation is reported.
