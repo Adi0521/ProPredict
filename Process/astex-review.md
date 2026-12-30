@@ -84,3 +84,53 @@ historical archive mode also reproduced its 63-row report byte for byte.
 python -m benchmarks.astex_review captures/pilot13 > review.csv
 cmp review.csv Process/astex-review.csv
 ```
+
+## Step 3 · Test incremental coverage after FoldBench
+
+**Astex adds three primary reviews and zero new groups with primary
+reviews.** All three share a PLINDER sequence representative, structure
+representative and pocket component at 50 with earlier primary reviews.
+Each of the following examples matches all three labels.
+
+| Astex ID | Example earlier primary review | Earlier primary reviews sharing all three labels |
+|---|---|---:|
+| 1S3V_TQD | 1S3U_TQD | 4 |
+| 1V4S_MRK | 3VEY_0H5 | 2 |
+| 1XOZ_CIA | 5JO3_6LK | 1 |
+
+The [label ledger](astex-labels.csv) covers all 19 broadly matching
+records. The [comparison](astex-overlap.csv) replays the
+[ligand review policies](pocket-ligand-second-review.md) over the
+original 1,938 records with the FoldBench extension. It preserves links
+through earlier sensitivity and unresolved rows. No Astex record adds
+a direct ligand pair across starting groups in the 50 to 70 interval.
+
+| Groups with primary reviews | Before adding nine | After adding nine | Before adding 19 | After adding 19 |
+|---|---:|---:|---:|---:|
+| Release ligand cutoff 70 | 22 | 22 | 22 | 22 |
+| Second review | 19 | 19 | 18 | 18 |
+| Reconciled | 18 | 18 | 17 | 17 |
+| Keep links flagged by either review | 17 | 17 | 16 | 16 |
+| Full release ligand components at 50 | 11 | 11 | 11 | 11 |
+
+The nine-record comparison starts with the 27 FoldBench records that
+reached review. The 19-record comparison uses all 140 broad FoldBench
+records, including the previously flagged [8OKG link](foldbench-review.md).
+The ten additional Astex rows supply links only. Rows outside the broad
+screen are excluded from both comparisons. Existing FoldBench labels
+and group counts reproduced byte for byte after sharing the replay code.
+
+Reproduce with the [release grouping files](pocket-overlap.md), the
+[pair score archive](pocket-ligand-links.md) and the committed ledgers.
+
+```sh
+python -m benchmarks.astex_overlap captures/pilot13/sources --labels > labels.csv
+python -m benchmarks.astex_overlap captures/pilot13/sources > groups.csv
+cmp labels.csv Process/astex-labels.csv
+cmp groups.csv Process/astex-overlap.csv
+```
+
+Keep the quality and grouping rules unchanged. The conservative gap
+remains at least three groups before final eligibility review, or four
+under the broader check. Treat these as counts of groups awaiting
+verification. The pilot remains empty and no predictions were generated.

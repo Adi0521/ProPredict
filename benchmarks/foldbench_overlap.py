@@ -46,6 +46,11 @@ def labels(sources, root=ROOT):
         raise ValueError("FoldBench system mismatch")
     rows["tier"] = "screened_out"
     rows.loc[matched, "tier"] = rows.loc[matched, "system_id"].map(reviews.source_tier)
+    return grouping_labels(rows, sources)
+
+
+def grouping_labels(rows, sources):
+    """Attach fixed release labels to a single-chain source roster."""
     for name in PROTEIN:
         rows = _protein_labels(rows, pd.read_parquet(sources / f"{name}.parquet"), name)
     columns = {key: field for key, field in CLUSTERS.items() if field in {*BASELINE, *RELEASE_50}}
@@ -54,7 +59,7 @@ def labels(sources, root=ROOT):
     )
     rows = rows.merge(clusters, on="ligand_id", how="left", validate="m:1")
     if rows.loc[rows.ligand_id.ne(""), list(columns.values())].isna().any().any():
-        raise ValueError("missing FoldBench grouping labels")
+        raise ValueError("missing release grouping labels")
     return (
         rows[["row_id", "entry", "chain", "ccd", "requested_system", "ligand_id", "tier", *PROTEIN, *columns.values()]]
         .fillna("")
@@ -87,6 +92,13 @@ def report(sources, root=ROOT):
     added = labels(sources, root).set_index("row_id", verify_integrity=True).to_dict("index")
     if {r["entry"] for r in old.values()} & {r["entry"] for r in added.values()}:
         raise ValueError("FoldBench accession already reviewed")
+    yield from compare_scopes(sources, root, old, {}, added)
+
+
+def compare_scopes(sources, root, old, prior, added):
+    """Preserve previous expansion records and count gains from this source only."""
+    if old.keys() & prior.keys() or (old.keys() | prior.keys()) & added.keys():
+        raise ValueError("duplicate review IDs")
     ledger = _read(root / "pocket-ligand-pairs.csv")
     decisions = _read(root / "pocket-ligand-evidence.csv")
     validate(old, ledger, decisions)
@@ -94,33 +106,46 @@ def report(sources, root=ROOT):
         decisions,
         *[_read(root / f"pocket-ligand-{name}.csv") for name in ("blind-cases", "second-calls", "reconciliation")],
     )
-    nodes, size = load_nodes(sources, old | added)
+    nodes, size = load_nodes(sources, old | prior | added)
     graph = load_scores(sources / "retained.parquet", size)
-    for scope, subset in [
-        ("original", {}),
-        ("matched", {k: r for k, r in added.items() if r["tier"] != "screened_out"}),
-        ("broad", added),
-    ]:
-        queue = old | subset
+    prior_matched = {k: r for k, r in prior.items() if r["tier"] != "screened_out"}
+    new_matched = {k: r for k, r in added.items() if r["tier"] != "screened_out"}
+    scopes = [("before_matched" if prior else "original", prior_matched, {}), ("matched", prior_matched, new_matched)]
+    if prior:
+        scopes.append(("before_broad", prior, {}))
+    scopes.append(("broad", prior, added))
+    for scope, previous, subset in scopes:
+        expansion = previous | subset
+        queue = old | expansion
         extra = []
-        if subset:
+        if expansion:
             pairs = pair_ledger(queue, {k: v for k, v in nodes.items() if k in queue}, graph)
-            extra = [(p["row_a"], p["row_b"]) for p in pairs if p["row_a"] in subset or p["row_b"] in subset]
+            extra = [(p["row_a"], p["row_b"]) for p in pairs if p["row_a"] in expansion or p["row_b"] in expansion]
         for name in ("release_70", "second", "reconciled", "retain_if_either_review_flags", "release_50"):
             links = []
             if name in policies:
                 links = [(p["row_a"], p["row_b"]) for p in ledger if p["pair_id"] in policies[name]] + extra
-            prior, gain, total = compare(old, subset, RELEASE_50 if name == "release_50" else BASELINE, links)
-            yield (scope, len(subset), name, len(extra) if name in policies else "", prior, gain, total)
+            retained, gain, total = compare(
+                old | previous, subset, RELEASE_50 if name == "release_50" else BASELINE, links
+            )
+            yield (
+                scope,
+                len(subset),
+                name,
+                sum(a in subset or b in subset for a, b in extra) if name in policies else "",
+                retained,
+                gain,
+                total,
+            )
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(label_builder, report_builder, description):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("sources", type=Path)
     parser.add_argument("--labels", action="store_true")
     args = parser.parse_args()
     if args.labels:
-        labels(args.sources).to_csv(sys.stdout, index=False)
+        label_builder(args.sources).to_csv(sys.stdout, index=False)
     else:
         writer = csv.writer(sys.stdout, lineterminator="\n")
         writer.writerow(
@@ -134,4 +159,8 @@ if __name__ == "__main__":
                 "total_primary_groups",
             ]
         )
-        writer.writerows(report(args.sources))
+        writer.writerows(report_builder(args.sources))
+
+
+if __name__ == "__main__":
+    main(labels, report, __doc__)
