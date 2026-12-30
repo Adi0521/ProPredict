@@ -1,0 +1,6 @@
+case,evidence,reason,reviewer_confidence,reviewer_series_recommendation
+A,shared_feature,Brominated fused lactams with different ring systems and no documented cross-study series.,high for class and moderate for genericity,separate under a strict series definition
+B,unresolved,The specific pyridinylmethyl aniline arrangement permits a relationship but provenance remains uncertain.,moderate,hold together pending review
+C,unresolved,The benzyloxyacetyl portion is common to the acid and amide but the two studies do not establish a derivative relationship.,moderate,hold together pending review
+D,shared_feature,The reviewer considered the hydroxybenzoic acid feature too general to identify a common series.,high,separate under a strict series definition
+E,shared_feature,The shared brominated lactam feature does not establish a single series across the different ring systems.,moderate-high,separate under a strict series definition
