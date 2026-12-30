@@ -82,8 +82,10 @@ def _inspect_model(model, ligand_xyz: np.ndarray) -> dict[str, bool]:
     return flags
 
 
-def audit_archive(archive: Path, codes: list[str]) -> list[dict]:
+def audit_archive(archive: Path, codes: list[str], *, collection: str = "posebusters_benchmark_set") -> list[dict]:
     """Reproduce the strict format control and retain the entire supplied review queue."""
+    if collection not in {"posebusters_benchmark_set", "astex_diverse_set"}:
+        raise ValueError("Unknown archive collection")
     if not codes or len(codes) != len(set(codes)):
         raise ValueError("Expected a nonempty queue of distinct records")
     if hashlib.sha256(archive.read_bytes()).hexdigest() != ARCHIVE_SHA256:
@@ -92,11 +94,11 @@ def audit_archive(archive: Path, codes: list[str]) -> list[dict]:
 
     rows = []
     with ZipFile(archive) as source:
-        available = set(source.read("posebusters_benchmark_set_ids.txt").decode().splitlines())
+        available = set(source.read(f"{collection}_ids.txt").decode().splitlines())
         for code in codes:
             if code not in available:
                 raise ValueError(f"Unknown source ID {code}")
-            prefix = f"posebusters_benchmark_set/{code}/{code}"
+            prefix = f"{collection}/{code}/{code}"
             pdb = source.read(prefix + "_protein.pdb")
             mol = Chem.MolFromMolBlock(source.read(prefix + "_ligand.sdf").decode())
             if mol is None or not mol.GetConformer().Is3D():

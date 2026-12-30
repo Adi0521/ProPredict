@@ -37,3 +37,50 @@ in `captures/pilot13/sources`, including the full
 python -m benchmarks.astex_queue captures/pilot13/sources > screen.csv
 cmp screen.csv Process/astex-screen.csv
 ```
+
+## Step 2 · Check source and processed observations
+
+The [nine-record audit](astex-review.csv) applies both the
+[PLINDER source checks](plinder-review.md) and the [historical comparison](pocket-deposits.md)
+of processed PDB and SDF files against the exact first-major deposit.
+If tiers disagree, retain the more restrictive one and preserve both
+sets of reasons. Here all nine classifications agreed.
+
+| Review tier | Records | Main findings |
+|---|---:|---|
+| Primary review | 3 | All have extra non-water components. Two also lack terminal positions. |
+| Sensitivity review | 5 | All have internal gaps. One also has incomplete pocket occupancy. |
+| Unresolved | 1 | 1S19 has positions observed only at zero occupancy. |
+
+The processed files had unique position matches for all 20,741 protein
+heavy atoms, 35 additional non-water heavy atoms and 251 ligand heavy
+atoms. Matching observed positions does not establish complete coverage
+or experimental support.
+
+**No processed reference passed the current strict reader.** Among
+the primary reviews, 1S3V and 1V4S were rejected for additional
+components and 1XOZ for insertion codes. 1V4S has seven missing
+terminal positions and 1XOZ has 38. The remaining records first failed
+on noncontiguous numbering (three), incomplete occupancy (two) or
+additional components (one). I preserved these results separately from
+the provisional tiers. No parser behavior or eligibility rule changed.
+
+### Reproduction
+
+Use the bench and pocket extras and the original archive. For each
+matched ID, put the exact [versioned mmCIF](https://www.rcsb.org/docs/programmatic-access/file-download-services)
+and [PLINDER ligand archive](https://cameo3d.org/plinder/PLINDER-2026-09/ligand_archives/)
+SDF under `captures/pilot13/astex/` following the [PLINDER naming and
+digest conventions](plinder-review.md). The processed files are read
+directly from the Astex subdirectory of the pinned ZIP. Replaying the
+historical archive mode also reproduced its 63-row report byte for byte.
+
+```text
+2603c8b4a4fe2963e09a8a1180a0e8efbbb0253448f35b5e46e5bf0120d40f50  plinder-deposits/*.cif.gz
+8710910ea524ae1bf4987a69c90459375e6d415646a5bab040d5e70afa438d77  plinder-sdf/*.sdf
+```
+
+```sh
+python -m benchmarks.astex_review captures/pilot13 > review.csv
+cmp review.csv Process/astex-review.csv
+```
