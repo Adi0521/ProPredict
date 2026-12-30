@@ -89,3 +89,56 @@ counts overlap. Among the 11 unresolved records the most frequent blocking
 reason is an unsupported residue (6). The table contains no enrollment or
 model outcomes. Reproduce it from the repository root with
 `python -m benchmarks.reference_tiers`.
+
+## Step 3 · Assess representation and feasibility
+
+**The current queue cannot support a 20-system primary pilot under this
+proposal.** Even if all four primary reviews succeed and each represents
+an independent system, the shortfall is at least 16. Preserve the sensitivity
+group separately. There are no enrolled systems.
+
+| Group | Records | Median declared protein length | Above 263 residues | Median ligand heavy atoms | Above 28 heavy atoms |
+|---|---:|---:|---:|---:|---:|
+| Historical queue | 63 | 263 | 31/63 | 28 | 31/63 |
+| Strict reader pass | 1 | 127 | 0/1 | 51 | 1/1 |
+| Primary review | 4 | 149 | 0/4 | 29 | 2/4 |
+| Sensitivity review | 48 | 259 | 22/48 | 28 | 23/48 |
+| Unresolved | 11 | 328 | 9/11 | 32 | 6/11 |
+
+The strict reader pass overlaps primary review. The three tiers partition
+the queue. The two cut points are the full-queue medians. They serve only
+to describe the mix. Declared length includes unobserved positions.
+
+**Length is the clearest gap.** The four primary-review records range from
+127 to 187 residues. Of the 31 records above the queue median, 22 entered
+sensitivity review and 9 remained unresolved. Of the 32 at or below the
+median, 26 entered sensitivity review and 2 remained unresolved. The
+current primary group would leave longer constructs unrepresented.
+These descriptive counts cannot establish that length caused the exclusions.
+The ligand size medians are similar for the primary group and queue. Four
+records are insufficient to establish chemical diversity or broad coverage.
+
+Combining both review tiers would bring the median protein length to 250.5.
+It would also combine 24 records with pocket occupancy flags and 17 with
+internal gaps with the primary group. Those counts overlap. A more similar
+median would obscure different levels of reference uncertainty.
+
+**Recommendation.** Keep the draft provisional. Compare the same measures
+on a broader, independently curated source before deciding whether to freeze
+it. Document overlap in protein families, pockets and ligand series across
+sources before counting independent systems. If a defensible primary panel
+remains small, narrow the feasibility claim and report the screening losses.
+The existing manifest, scoring rules and split assignments are unchanged.
+
+### Verification
+
+The [mix report](pocket-review-mix.csv) includes the complete comparison,
+with counts for components and missing positions. An independent join of
+the two original audit tables reproduced the 63 tier assignments and all
+six summary groups. From the repository root, compare the review table
+first, then compare the summary derived from that table.
+
+```sh
+python -m benchmarks.reference_tiers | cmp - Process/pocket-review-tiers.csv
+python -m benchmarks.reference_mix | cmp - Process/pocket-review-mix.csv
+```

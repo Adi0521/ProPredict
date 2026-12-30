@@ -156,3 +156,10 @@ example printed `0 0` for enrolled and attempted systems.
 [Offline pocket scoring](pocket-scoring.md) documents the provisional
 single-chain evaluator, its static controls and the reference curation
 blocker. The pilot roster stays empty until independent review.
+
+## Proposed eligibility review
+
+The [tiered reference review](pocket-review-policy.md) identifies four
+records for primary review in the existing queue. All four have shorter
+declared sequences than the queue median. No eligibility version or pilot
+assignment has changed.

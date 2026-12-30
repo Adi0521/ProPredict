@@ -1,0 +1,7 @@
+group,n,median_declared_positions,median_ligand_atoms,internal_gap_n,terminal_gap_n,extra_hetero_n,pocket_partial_n,declared_above_queue_median_n,ligand_above_queue_median_n
+queue,63,263,28,23,55,47,30,31,31
+reader_pass,1,127,51,0,0,0,0,0,1
+primary_review,4,149.0,29.0,0,3,3,0,0,2
+sensitivity_review,48,259.0,28.0,17,41,34,24,22,23
+unresolved,11,328,32,6,11,10,6,9,6
+both_review,52,250.5,28.0,17,44,37,24,22,25
