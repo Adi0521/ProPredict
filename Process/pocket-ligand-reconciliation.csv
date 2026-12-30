@@ -1,0 +1,6 @@
+case,pair_id,assessment,basis
+A,P22,shared_feature,The brominated fused lactams have different ring sizes and nitrogen counts. The shared BRPF1 study covers only one side of the comparison.
+B,P16,unresolved,Both reviews recognize the same specific pyridinylmethyl aniline arrangement. The sources leave common series provenance open.
+C,P20,unresolved,Both reviews identify a benzyloxyacetyl fragment. The acid and amide studies provide no direct series attribution.
+D,P12,unresolved,Both structures have a position-5 hydroxyl and substitution at position 2 on the benzoic acid ring. This specific positional match warrants retaining uncertainty.
+E,P21,shared_feature,The different fused ring systems support a class resemblance. The BRPF1 study links 4YO to 5GU but does not establish a series with 1P8.
