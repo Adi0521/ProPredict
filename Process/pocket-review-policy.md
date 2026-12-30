@@ -142,3 +142,10 @@ first, then compare the summary derived from that table.
 python -m benchmarks.reference_tiers | cmp - Process/pocket-review-tiers.csv
 python -m benchmarks.reference_mix | cmp - Process/pocket-review-mix.csv
 ```
+
+## Step 4 · Compare candidate sources
+
+The [public source report](pocket-source-report.md) compares the additional
+coverage available from PLINDER, FoldBench and Astex. It also distinguishes
+the 428-record PoseBusters archive used here from the authors' 308-record
+final benchmark. The historical counts above remain tied to the archive.
