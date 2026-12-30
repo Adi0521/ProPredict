@@ -147,3 +147,30 @@ def test_committed_review_queue_preserves_the_strict_screen():
         row["distant_sidechain_partial"] == "True" and "True" in (row["zero_occupancy"], row["extra_hetero"])
         for row in distant_only
     )
+
+
+def test_component_review_preserves_every_processed_primary_control():
+    import csv
+    from pathlib import Path
+
+    root = Path(__file__).parents[1] / "Process"
+
+    def read_rows(filename):
+        with (root / filename).open(newline="") as stream:
+            return list(csv.DictReader(stream))
+
+    historical = {r["source_id"]: r["first_rejection"] for r in read_rows("pocket-reference-audit.csv")}
+    expected = [
+        (r["source_id"], historical[r["source_id"]])
+        for r in read_rows("pocket-review-tiers.csv")
+        if r["tier"] == "primary_review"
+    ]
+    expected.extend(
+        (r["source_id"], r["first_rejection"]) for r in read_rows("astex-review.csv") if r["tier"] == "primary_review"
+    )
+    rows = read_rows("pocket-component-review.csv")
+    assert [(r["source_id"], r["strict_error"]) for r in rows] == expected
+    changed = [r for r in rows if r["strict_error"] != r["probe_error"]]
+    assert len(changed) == 4
+    assert all(r["strict_error"] == "Reference must contain protein only" and not r["probe_error"] for r in changed)
+    assert [r for r in rows if r["components_set_aside"]] == changed

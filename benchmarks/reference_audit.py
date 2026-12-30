@@ -82,8 +82,8 @@ def _inspect_model(model, ligand_xyz: np.ndarray) -> dict[str, bool]:
     return flags
 
 
-def audit_archive(archive: Path, codes: list[str], *, collection: str = "posebusters_benchmark_set") -> list[dict]:
-    """Reproduce the strict format control and retain the entire supplied review queue."""
+def iter_references(archive: Path, codes: list[str], *, collection: str):
+    """Load pinned archive pairs with observed chain and sequence for format controls only."""
     if collection not in {"posebusters_benchmark_set", "astex_diverse_set"}:
         raise ValueError("Unknown archive collection")
     if not codes or len(codes) != len(set(codes)):
@@ -92,7 +92,6 @@ def audit_archive(archive: Path, codes: list[str], *, collection: str = "posebus
         raise ValueError("Unexpected PoseBusters archive digest")
     from rdkit import Chem
 
-    rows = []
     with ZipFile(archive) as source:
         available = set(source.read(f"{collection}_ids.txt").decode().splitlines())
         for code in codes:
@@ -105,19 +104,26 @@ def audit_archive(archive: Path, codes: list[str], *, collection: str = "posebus
                 raise ValueError(f"Invalid ligand file for {code}")
             coords = Chem.RemoveHs(mol).GetConformer().GetPositions()
             model = _parse(pdb)
-            flags = _inspect_model(model, coords)
             residues = [r for r in model.get_residues() if r.id[0] == " " and is_aa(r)]
             if not residues:
                 raise ValueError(f"No protein residues for {code}")
             # Format control only. The observed sequence cannot independently
             # verify missing terminal residues, a construct or request identity.
             sequence = "".join(seq1(r.resname) for r in residues)
-            try:
-                parse_receptor(pdb, candidate=False, chain_id=residues[0].parent.id, sequence=sequence)
-                reason = ""
-            except ValueError as exc:
-                reason = str(exc)
-            rows.append({"source_id": code, "first_rejection": reason, **flags})
+            yield code, pdb, coords, model, residues[0].parent.id, sequence
+
+
+def audit_archive(archive: Path, codes: list[str], *, collection: str = "posebusters_benchmark_set") -> list[dict]:
+    """Reproduce the strict format control and retain the entire supplied review queue."""
+    rows = []
+    for code, pdb, coords, model, chain_id, sequence in iter_references(archive, codes, collection=collection):
+        flags = _inspect_model(model, coords)
+        try:
+            parse_receptor(pdb, candidate=False, chain_id=chain_id, sequence=sequence)
+            reason = ""
+        except ValueError as exc:
+            reason = str(exc)
+        rows.append({"source_id": code, "first_rejection": reason, **flags})
     return rows
 
 

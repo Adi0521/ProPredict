@@ -86,6 +86,16 @@ def parse_receptor(data: bytes, *, candidate: bool, chain_id: str, sequence: str
     the supplied chain ID; candidate ligand heavy atoms are read from one separate
     non-water hetero residue.
     """
+    model, residues, hetero = _validated_structure(data, candidate=candidate, chain_id=chain_id, sequence=sequence)
+    if not candidate and hetero:
+        raise ValueError("Reference must contain protein only")
+    if candidate and (len(hetero) != 1 or hetero[0].get_parent().id == chain_id):
+        raise ValueError("Expected one ligand on a separate chain")
+    return _build_receptor(model, residues, hetero, chain_id, sequence)
+
+
+def _validated_structure(data: bytes, *, candidate: bool, chain_id: str, sequence: str):
+    """Validate all atoms, including components that an offline review might set aside."""
     if not isinstance(candidate, bool) or not isinstance(chain_id, str) or not chain_id:
         raise ValueError("candidate must be boolean and chain_id must be nonempty")
     if not isinstance(sequence, str) or not sequence or sequence != sequence.upper():
@@ -116,10 +126,10 @@ def parse_receptor(data: bytes, *, candidate: bool, chain_id: str, sequence: str
                 raise ValueError("Incomplete atom occupancy")
             if not np.isfinite(atom.coord).all():
                 raise ValueError("Nonfinite atom coordinates")
-    if not candidate and hetero:
-        raise ValueError("Reference must contain protein only")
-    if candidate and (len(hetero) != 1 or hetero[0].get_parent().id == chain_id):
-        raise ValueError("Expected one ligand on a separate chain")
+    return model, residues, hetero
+
+
+def _build_receptor(model, residues, ligand_residues, chain_id: str, sequence: str) -> Receptor:
     numbers = [residue.id[1] for residue in residues]
     if any(right != left + 1 for left, right in zip(numbers, numbers[1:], strict=False)):
         raise ValueError("protein residue numbering must be contiguous")
@@ -150,11 +160,11 @@ def parse_receptor(data: bytes, *, candidate: bool, chain_id: str, sequence: str
     backbone = np.asarray(backbone_rows, dtype=float)
     ligand_atoms = tuple(
         (atom.name, atom.element.upper(), atom.coord.copy())
-        for residue in hetero
+        for residue in ligand_residues
         for atom in residue
         if atom.element.upper() not in {"H", "D"}
     )
-    if candidate and not ligand_atoms:
+    if ligand_residues and not ligand_atoms:
         raise ValueError("Missing ligand heavy atoms")
 
     io = PDBIO()
