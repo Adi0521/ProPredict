@@ -4,7 +4,7 @@ import pytest
 
 pd = pytest.importorskip("pandas")
 pytest.importorskip("pyarrow")
-from benchmarks.plinder_queue import load_queue  # noqa: E402
+from benchmarks.plinder_queue import load_queue, review_routes  # noqa: E402
 
 
 def _write_inputs(root, *, duplicate_system=False):
@@ -107,3 +107,106 @@ def test_missing_revision_does_not_silently_reduce_denominator(tmp_path):
     pd.read_parquet(path).iloc[1:].to_parquet(path, index=False)
     with pytest.raises(ValueError, match="missing source revision"):
         load_queue(root)
+
+
+def test_review_routes_retains_nonhuman_and_leaves_historical_queue_unchanged(tmp_path):
+    root = tmp_path / "sources"
+    _write_inputs(root)
+
+    routed = review_routes(root).set_index("system_id")
+    assert routed.loc["3ghi__sys1", "taxonomy"] == "other_single"
+    assert routed.loc["3ghi__sys1", "route"] == "source_review"
+    assert "3ghi__sys1" not in set(load_queue(root).system_id)
+    assert set(load_queue(root).system_id) == {"1abc__sys1", "1abc__sys2"}
+
+
+def test_review_routes_holds_ambiguous_taxonomy_and_multichain_monomer(tmp_path):
+    root = tmp_path / "sources"
+    _write_inputs(root)
+    path = root / "entry_metadata.parquet"
+    metadata = pd.read_parquet(path)
+    metadata["entry_source_taxonomy_ids"] = [[9606, 562], [9606], [562], [9606]]
+    metadata.to_parquet(path, index=False)
+    assert review_routes(root).set_index("system_id").loc["1abc__sys1", "route"] == "manual_review"
+    path = root / "entry_chains.selected.parquet"
+    chains = pd.read_parquet(path)
+    chains.loc[len(chains)] = ["1abc", "protein", 121]
+    chains.to_parquet(path, index=False)
+
+    routed = review_routes(root).set_index("system_id")
+    assert routed.loc["1abc__sys1", "taxonomy"] == "mixed_or_missing"
+    assert routed.loc["1abc__sys1", "route"] == "manual_review"
+    assert bool(routed.loc["1abc__sys1", "assembly_review"])
+    assert pd.isna(routed.loc["1abc__sys1", "chain_length"])
+
+
+def test_review_routes_excludes_entries_with_nonprotein_chains(tmp_path):
+    root = tmp_path / "sources"
+    _write_inputs(root)
+    path = root / "entry_chains.selected.parquet"
+    chains = pd.read_parquet(path)
+    chains.loc[len(chains)] = ["1abc", "dna", 18]
+    chains.to_parquet(path, index=False)
+
+    assert not review_routes(root).system_id.str.startswith("1abc").any()
+
+
+def test_review_routes_distinguishes_ligand_component_ambiguity(tmp_path):
+    root = tmp_path / "sources"
+    _write_inputs(root)
+
+    path = root / "annotation_table.review.parquet"
+    annotations = pd.read_parquet(path)
+    annotations.loc[annotations.system_id == "1abc__sys1", "system_num_ligand_chains"] = 2
+    annotations.to_parquet(path, index=False)
+    assert "1abc__sys1" not in set(review_routes(root).system_id)
+    second_ligand = annotations.loc[annotations.system_id == "1abc__sys1"].copy()
+    second_ligand["ligand_is_proper"] = False
+    annotations = pd.concat([annotations, second_ligand], ignore_index=True)
+    annotations.to_parquet(path, index=False)
+    routed = review_routes(root).set_index("system_id")
+    assert bool(routed.loc["1abc__sys1", "component_review"])
+    assert routed.loc["1abc__sys1", "route"] == "manual_review"
+
+    annotations.loc[annotations.system_id == "1abc__sys1", "ligand_is_proper"] = True
+    annotations.to_parquet(path, index=False)
+    assert "1abc__sys1" not in set(review_routes(root).system_id)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"ligand_num_heavy_atoms": None},
+        {"system_pass_validation_criteria": False},
+        {"system_num_covalent_ligands": 1},
+    ],
+)
+def test_review_routes_excludes_incomplete_invalid_and_covalent_ligands(tmp_path, changes):
+    root = tmp_path / "sources"
+    _write_inputs(root)
+
+    path = root / "annotation_table.review.parquet"
+    frame = pd.read_parquet(path)
+    for column, value in changes.items():
+        frame.loc[frame.system_id == "1abc__sys1", column] = value
+    frame.to_parquet(path, index=False)
+    assert "1abc__sys1" not in set(review_routes(root).system_id)
+
+
+@pytest.mark.parametrize(
+    "column,value",
+    [
+        ("entry_resolution", 3.1),
+        ("entry_resolution", 0.0),
+        ("entry_oligomeric_state", "dimeric"),
+        ("entry_determination_method", "NMR"),
+    ],
+)
+def test_review_routes_preserves_monomer_xray_quality_gates(tmp_path, column, value):
+    root = tmp_path / "sources"
+    _write_inputs(root)
+    path = root / "entry_metadata.parquet"
+    frame = pd.read_parquet(path)
+    frame.loc[frame.entry_pdb_id == "1abc", column] = value
+    frame.to_parquet(path, index=False)
+    assert not review_routes(root).system_id.str.startswith("1abc").any()

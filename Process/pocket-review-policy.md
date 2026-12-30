@@ -177,3 +177,63 @@ to regenerate all 1,875 rows under this amendment.
 python -m benchmarks.plinder_review captures/pilot13 --revision-policy pinned-later-only > later.csv
 cmp later.csv Process/plinder-pinned-revisions.csv
 ```
+
+## December 30 amendment · Route by the intended system
+
+Use the [study scope](../research_plan/pocket-reliability/ProPredict_Pocket_Reliability_Research_Plan.md#initial-scientific-scope)
+for new screening. Human origin and one protein chain in the entire deposit
+were convenience filters in the [original comparison](pocket-source-audit.md).
+Neither establishes the composition of the biological assembly. Apply these
+changes before viewing any prediction. Keep the original named rosters
+separate and retain their prior accession exclusions for comparability.
+
+- **Source review** accepts any single positive source taxonomy ID. Report
+  human and other records separately. A taxonomy ID does not verify the
+  construct, soluble state, organism identity or experimental relevance.
+- **Assembly review** holds monomeric entries with several deposited protein
+  chains. Check the selected assembly operation, chain, sequence and ligand
+  instance before considering a single-copy representation. Never select
+  the first chain or copy its length. A required multimer remains outside
+  the present scoring profile.
+- **Component review** holds systems with additional ligand chains if the
+  annotation row count agrees with the chain count and exactly one ligand
+  is marked proper. Verify the roles of every companion. Multiple proper
+  ligands stay outside the automated screen.
+- **Taxonomy review** holds mixed, missing or invalid IDs. Any hold prevents
+  automatic source review, even when several flags coincide.
+
+Continue to require monomeric X-ray entries at greater than zero and at
+most 2.5 Å, protein-only polymer chains, one protein chain in the annotated
+system, source validation, zero reported covalent ligands and a positive
+integer heavy-atom count for the selected proper ligand. Exclude mixed
+polymer systems and preserve the existing per-reference quality checks.
+The proposed changes do not promote a reader pass to eligibility.
+
+### Effect on PLINDER 2026-09
+
+The [disjoint counts](plinder-review-routes.csv) use system IDs. An accession
+can occur in several rows. The direct queue retains all 1,875 original
+systems and adds 2,156 other single-taxon systems from 1,940 accessions.
+None of the added systems has its exact deposit in the local snapshot.
+Keep those reviews pending. Recompute family, pocket and ligand links
+including excluded bridges before making any new split or independence claim.
+
+| Manual review reason | Systems |
+|---|---:|
+| Extra protein chains, no extra ligand chains | 7,269 |
+| Extra ligand chains, no extra protein chains | 2,577 |
+| Both chain flags | 3,729 |
+| Taxonomy alone | 99 |
+| Total held | 13,674 |
+
+The first three rows include any overlapping taxonomy flags. These holds
+are a separate workload estimate. They never enter the 4,031 direct checks.
+For new work use the following commands with the [frozen inputs](plinder-review.md).
+The historical commands remain available to reproduce earlier reports.
+
+```sh
+python -m benchmarks.plinder_queue captures/pilot13/sources > routes.csv
+cmp routes.csv Process/plinder-review-routes.csv
+python -m benchmarks.plinder_queue captures/pilot13/sources --systems > routed-systems.csv
+python -m benchmarks.plinder_review captures/pilot13 --revised --workers 4 > revised-review.csv
+```

@@ -1,0 +1,13 @@
+route,taxonomy,assembly_review,component_review,systems,accessions
+manual_review,human,False,True,911,866
+manual_review,human,True,False,3026,1399
+manual_review,human,True,True,1560,727
+manual_review,mixed_or_missing,False,False,99,76
+manual_review,mixed_or_missing,False,True,59,43
+manual_review,mixed_or_missing,True,False,84,46
+manual_review,mixed_or_missing,True,True,20,10
+manual_review,other_single,False,True,1607,1477
+manual_review,other_single,True,False,4159,1936
+manual_review,other_single,True,True,2149,1064
+source_review,human,False,False,1875,1774
+source_review,other_single,False,False,2156,1940

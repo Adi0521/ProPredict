@@ -20,7 +20,7 @@ from Bio.PDB.Polypeptide import is_aa
 from rdkit import Chem
 
 from benchmarks.deposit_coverage import coverage
-from benchmarks.plinder_queue import load_queue
+from benchmarks.plinder_queue import load_queue, review_routes
 from benchmarks.pocket_geometry import reference_pocket_mask
 from benchmarks.pocket_receptor import _BACKBONE, _WATER_NAMES
 from benchmarks.reference_tiers import _BLOCK, _REVIEW, _UNCERTAIN
@@ -229,9 +229,13 @@ def assess(row, root, *, exact_revision: bool = False):
     )
 
 
-def load_records(root: Path) -> pd.DataFrame:
+def load_records(root: Path, *, revised: bool = False) -> pd.DataFrame:
     sources = root / "sources"
-    queue = load_queue(sources)
+    if revised:
+        routes = review_routes(sources)
+        queue = routes[routes.route == "source_review"]
+    else:
+        queue = load_queue(sources)
     identities = pd.read_parquet(
         sources / "annotation_identity.parquet",
         columns=[
@@ -257,19 +261,25 @@ def main():
     )
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument(
+        "--revised", action="store_true", help="Use the revised source queue and exact pinned revisions. Exclude holds."
+    )
+    parser.add_argument(
         "--revision-policy",
         choices=("historical", "pinned", "pinned-later-only"),
-        default="historical",
+        default=None,
         help="Require major one, assess every exact revision, or replay only the later-major subset.",
     )
     args = parser.parse_args()
     if args.workers < 1:
         parser.error("workers must be positive")
-    records = load_records(args.root)
+    if args.revised and args.revision_policy is not None:
+        parser.error("--revised already selects the pinned policy")
+    records = load_records(args.root, revised=args.revised)
     if args.revision_policy == "pinned-later-only":
         records = records[records.source_mmcif_major_revision > 1]
     rows = [SimpleNamespace(**data) for data in records.to_dict("records")]
-    run = partial(assess, root=args.root, exact_revision=args.revision_policy != "historical")
+    pinned = args.revised or args.revision_policy in ("pinned", "pinned-later-only")
+    run = partial(assess, root=args.root, exact_revision=pinned)
     if args.workers == 1:
         results = [run(row) for row in rows]
     else:
