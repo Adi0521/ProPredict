@@ -85,3 +85,60 @@ basename order. Include only the indicated files.
 a5829eabeeecb42fe3f31e46c8b02dec830d3f7799b1c021acbbf3a4962ce770  plinder-deposits/*.cif.gz
 59fdb871eaeafa3c060a210f4a3456f4d175d595b0d188f1e4d4561060bd6d78  plinder-sdf/*.sdf
 ```
+
+## Step 3 · Assess coverage and review workload
+
+**PLINDER broadens the range of lengths available for review. Whether 20
+independent systems will qualify remains open.** The [system ledger](plinder-review.csv)
+includes every system and all observed reasons. A second run reading the
+archived files directly reproduced all fields for all 1,875 systems.
+
+The table counts systems except in the accessions column. The cutoffs
+are the historical queue medians. Length is in residues and ligand size
+is the number of heavy atoms. The last row measures workload only.
+
+| Source review | Systems | Accessions | Median length | Above 263 | Median ligand size | Above 28 |
+|---|---:|---:|---:|---:|---:|---:|
+| All | 1,875 | 1,774 | 299 | 1,309 | 26 | 705 |
+| Primary | 211 | 209 | 263 | 103 | 27 | 74 |
+| Sensitivity | 1,281 | 1,254 | 303 | 882 | 26 | 483 |
+| Unresolved | 383 | 334 | 314 | 324 | 26 | 148 |
+| Primary and sensitivity combined | 1,492 | 1,463 | 298 | 985 | 26 | 557 |
+
+Twenty-three accessions occur in two tiers. Count each accession once
+within each row. The four historical primary reviews ranged from 127 to
+187 residues. Here the range is 96 to 624, with 103 systems from 101
+accessions above 263. Longer systems account for 48.8% of primary reviews
+and 69.8% of all systems. The screen still changes the length distribution.
+The different source filters and the absence of a processed receptor
+comparison prevent a like-for-like comparison of pass rates.
+
+### What needs review
+
+Reasons overlap within each group.
+
+- **Primary.** Of 211 systems, 198 carry follow-up notes. Missing terminal
+  positions occur in 175, other non-water components in 92, numbering
+  breaks in 22, partial occupancy on distant sidechains in 15 and insertion
+  codes in 14. Only 13 have no such notes, including five longer than 263.
+  Restricting review to those 13 alone would leave a shortfall of at least
+  seven even if every one qualified independently.
+- **Sensitivity.** The most frequent flags are protein alternate positions
+  (803), internal gaps (780) and partial backbone occupancy (735). There
+  are 118 with partial pocket occupancy, 90 with partial ligand occupancy,
+  63 with other components near the pocket, 55 with zero-occupancy protein
+  atoms and three with ligand alternates.
+- **Unresolved.** Unsupported residues affect 154 systems and incomplete
+  backbones affect 100. The other blockers are assembly operations (67),
+  later major revisions (48), missing revisions (14), positions observed
+  only at zero occupancy (13) and component correspondence (6).
+
+### Decision
+
+Retain the existing quality requirements. The next review should establish
+related-system groups across all sources and partitions before counting
+independent coverage. Review construct boundaries, assembly, ligand
+identity, local experimental support and processed-file correspondence
+before any enrollment. Keep the 198 flagged primary reviews visible to
+avoid silently selecting only the easiest cases. No reader, threshold,
+split, prediction or enrollment changed in this assessment.
