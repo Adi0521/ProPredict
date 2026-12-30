@@ -23,3 +23,65 @@ The result contains 1,875 systems from 1,774 accessions. Of those, 1,309
 systems from 1,232 accessions have declared chain lengths above the
 historical median of 263. These counts describe coverage before review.
 No sequence, family or cross-partition independence is implied.
+
+## Step 2 · Check the evidence available at the source
+
+[PLINDER describes receptor reconstruction](https://plinder-org.github.io/plinder/dataset.html#structures-and-reconstruction)
+from a versioned deposit. This audit has no independent processed receptor
+for comparison. Consequently `source_tier` describes **only the source
+checks**. The processed reader result, receptor and extra-component
+correspondence, and any changes introduced during preparation remain unknown
+for every system. A primary review here cannot be counted as a pass under
+the full draft policy.
+
+- Join the selected systems one to one to PLINDER's annotation identities.
+  Require a single protein instance and check the assembly and ligand labels.
+  Keep the 1,805 distinct asymmetric-unit ligand files associated with all
+  1,875 systems. A shared file supplies no additional independent evidence.
+- Use the [wwPDB versioned archive](https://www.rcsb.org/docs/programmatic-access/file-download-services)
+  and check the accession and both revision numbers in each available file.
+  The archive supplied 1,760 of 1,774 exact revisions. The other 14 indexes
+  listed different revisions. Leave those rows unresolved. Also retain the
+  48 systems from 47 entries with a later major revision as unresolved under
+  the historical first-major convention.
+- For the remaining rows, require a single model, agreement with the declared
+  length and one shared assembly operation. Leave more complex operations
+  unresolved. Compare ligand heavy atoms by component, element and position
+  within 0.002 Å per axis in the original frame. Ties cannot establish a
+  unique match. No coordinates are fitted or rewritten.
+- Reuse the [coverage rules](../benchmarks/deposit_coverage.py) and 6 Å
+  reference pocket. Apply the draft precedence to observable flags. Count
+  **any deposited protein alternate** as a sensitivity flag here, a
+  conservative choice because a processed file could omit the alternate.
+  Consider heavy atoms only. Early failures record the first unsupported
+  check. Subsequent blank fields in those rows mean unevaluated. Where
+  evidence is available, retain overlapping reasons across categories.
+
+### Reproduce the offline review
+
+With the `bench` and `pocket` extras, run from the repository root.
+
+```sh
+python -m benchmarks.plinder_review captures/pilot13 --workers 4 > captures/pilot13/plinder-reviewed.csv
+```
+
+The local snapshot contains `posebusters.zip` and the [source audit
+files](pocket-source-audit.md) in `sources/`, with the FoldBench roster
+named `foldbench.csv`. In the same folder, `annotation_identity.parquet` is
+a projection of the release annotation table onto the six columns listed
+in [load_records](../benchmarks/plinder_review.py). The two other folders
+contain the original files under the following naming conventions.
+
+- `plinder-deposits/pdb_0000{accession}_xyz_v{major}-{minor}.cif.gz`
+- `plinder-sdf/{accession}_{ligand_asym_id}.sdf` from the
+  [release ligand archives](https://cameo3d.org/plinder/PLINDER-2026-09/ligand_archives/)
+
+SHA-256 values for the additional inputs follow. The directory hash is
+taken over lines of lowercase SHA-256, two spaces, basename and LF in
+basename order. Include only the indicated files.
+
+```text
+1b7896815cbb708a01c53afa432d868baa4fe54b63fff484bdd287eb21cfaba1  annotation_identity.parquet
+a5829eabeeecb42fe3f31e46c8b02dec830d3f7799b1c021acbbf3a4962ce770  plinder-deposits/*.cif.gz
+59fdb871eaeafa3c060a210f4a3456f4d175d595b0d188f1e4d4561060bd6d78  plinder-sdf/*.sdf
+```
