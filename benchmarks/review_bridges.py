@@ -7,7 +7,8 @@ from collections import defaultdict
 from benchmarks.review_groups import EXACT, PROTEIN, connected_groups
 from benchmarks.review_overlap import LABELS
 
-BASELINE = EXACT + PROTEIN + ("pocket_50", "ligand_70")
+FIXED = EXACT + PROTEIN + ("pocket_50",)
+BASELINE = FIXED + ("ligand_70",)
 
 
 def component_effects(rows):
