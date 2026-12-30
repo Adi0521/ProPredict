@@ -96,6 +96,33 @@ def test_requires_exact_first_major_revision(tmp_path, row):
     assert audit.assess(row, tmp_path)["blocking_reasons"] == "different_major_revision"
 
 
+def test_exact_revision_allows_matching_later_major_and_runs_evidence(tmp_path, row):
+    row.source_mmcif_major_revision = 2
+    later = CIF.replace("major_revision 1", "major_revision 2")
+    _write(tmp_path, later, major=2)
+
+    assert audit.assess(row, tmp_path)["blocking_reasons"] == "different_major_revision"
+    assert audit.assess(row, tmp_path, exact_revision=True)["source_tier"] == "primary_review"
+
+    partial = later.replace("N N . 1", "N N . 0.5")
+    _write(tmp_path, partial, major=2)
+    result = audit.assess(row, tmp_path, exact_revision=True)
+    assert result["source_tier"] == "sensitivity_review"
+    assert result["sensitivity_reasons"] == "pocket_partial|backbone_partial"
+
+    _write(tmp_path, later.replace("minor_revision 2", "minor_revision 3"), major=2)
+    assert audit.assess(row, tmp_path, exact_revision=True)["blocking_reasons"] == "revision_mismatch"
+
+    (tmp_path / "plinder-deposits" / "pdb_00001abc_xyz_v2-2.cif.gz").unlink()
+    assert audit.assess(row, tmp_path, exact_revision=True)["blocking_reasons"] == "missing_revision"
+
+
+@pytest.mark.parametrize("value", [None, 0, 1, "yes"])
+def test_exact_revision_requires_bool(tmp_path, row, value):
+    with pytest.raises(ValueError, match="exact_revision must be a bool"):
+        audit.assess(row, tmp_path, exact_revision=value)
+
+
 @pytest.mark.parametrize(
     ("original", "replacement", "reason"),
     [
@@ -136,3 +163,21 @@ def test_exactly_one_identity_required(tmp_path, row, monkeypatch):
     data.iloc[:0].to_parquet(path)
     with pytest.raises(ValueError, match="missing PLINDER"):
         audit.load_records(tmp_path)
+
+
+def test_later_revision_audit_replaces_only_the_historical_revision_blocks():
+    from pathlib import Path
+
+    root = Path(__file__).parents[1] / "Process"
+    old = pd.read_csv(root / "plinder-review.csv", keep_default_na=False)
+    replay = pd.read_csv(root / "plinder-pinned-revisions.csv", keep_default_na=False)
+    blocked = old[old.blocking_reasons == "different_major_revision"]
+    keys = ["system_id", "entry_pdb_id", "chain_length", "ligand_atoms", "major", "minor"]
+    pd.testing.assert_frame_equal(blocked[keys].reset_index(drop=True), replay[keys])
+    assert replay.system_id.is_unique and replay.major.gt(1).all()
+    assert replay.source_tier.value_counts().to_dict() == {
+        "primary_review": 4,
+        "sensitivity_review": 29,
+        "unresolved": 15,
+    }
+    assert replay.blocking_reasons.ne("").equals(replay.source_tier.eq("unresolved"))

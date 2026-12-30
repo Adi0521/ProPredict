@@ -176,8 +176,10 @@ def source_reasons(flags, counts):
     return blocked, uncertain, notes
 
 
-def assess(row, root):
-    """Report source-review flags only. A processed-reader pass is not inferred."""
+def assess(row, root, *, exact_revision: bool = False):
+    """Check the pinned entry and revision. The historical control also requires major one."""
+    if not isinstance(exact_revision, bool):
+        raise ValueError("exact_revision must be a bool")
     major = int(row.source_mmcif_major_revision)
     minor = int(row.source_mmcif_minor_revision)
     entry = row.entry_pdb_id
@@ -209,7 +211,7 @@ def assess(row, root):
         or int(cif["_pdbx_audit_revision_history.minor_revision"][-1]) != minor
     ):
         return pending("revision_mismatch")
-    if major != 1:
+    if major != 1 and not exact_revision:
         return pending("different_major_revision")
     if not sdf.is_file():
         return pending("missing_ligand_file")
@@ -254,12 +256,20 @@ def main():
         "root", type=Path, help="Local snapshot directory containing sources, plinder-deposits and plinder-sdf"
     )
     parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument(
+        "--revision-policy",
+        choices=("historical", "pinned", "pinned-later-only"),
+        default="historical",
+        help="Require major one, assess every exact revision, or replay only the later-major subset.",
+    )
     args = parser.parse_args()
     if args.workers < 1:
         parser.error("workers must be positive")
     records = load_records(args.root)
+    if args.revision_policy == "pinned-later-only":
+        records = records[records.source_mmcif_major_revision > 1]
     rows = [SimpleNamespace(**data) for data in records.to_dict("records")]
-    run = partial(assess, root=args.root)
+    run = partial(assess, root=args.root, exact_revision=args.revision_policy != "historical")
     if args.workers == 1:
         results = [run(row) for row in rows]
     else:

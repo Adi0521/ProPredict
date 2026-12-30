@@ -149,3 +149,31 @@ The [public source report](pocket-source-report.md) compares the additional
 coverage available from PLINDER, FoldBench and Astex. It also distinguishes
 the 428-record PoseBusters archive used here from the authors' 308-record
 final benchmark. The historical counts above remain tied to the archive.
+
+## December 30 amendment · Exact source revisions
+
+For new PLINDER source reviews, use the exact accession and **both**
+revision numbers specified by the frozen release. Remove the extra
+major-one requirement here. A later major can differ from an earlier
+deposit, so never substitute versions, carry over an old atom match or
+silently fetch the latest file. Repeat assembly, ligand and coordinate
+checks against that revision. The processed PoseBusters comparison keeps
+its original first-major convention because those files have a distinct
+provenance. Historical tables and their grouping results remain frozen.
+
+In the [original PLINDER queue](plinder-review.csv), 48 of 1,875 systems
+were blocked solely by the major-one rule. The [exact revision replay](plinder-pinned-revisions.csv)
+moves four into primary review and 29 into sensitivity review. Fifteen
+remain unresolved. Replace those 48 rows by system ID when calculating
+revised counts. PLINDER now has 215 primary, 1,310 sensitivity and 350
+unresolved reviews in the same queue. The 14 missing revisions remain
+unresolved. These are source checks, with no new enrolled systems.
+
+Use the [same frozen files](plinder-review.md). Omitting the revision
+option reproduces the historical control. Use `--revision-policy pinned`
+to regenerate all 1,875 rows under this amendment.
+
+```sh
+python -m benchmarks.plinder_review captures/pilot13 --revision-policy pinned-later-only > later.csv
+cmp later.csv Process/plinder-pinned-revisions.csv
+```
