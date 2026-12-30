@@ -1,6 +1,13 @@
 # Proposed reference eligibility policy · Issue #13
 
-**Draft for review, December 29, 2026.** The [deposit audit](pocket-deposits.md)
+**Current source screening, December 30, 2026.** Use the amendments on
+[exact revisions](#december-30-amendment--exact-source-revisions),
+[system selection](#december-30-amendment--route-by-the-intended-system)
+and [component roles](#december-30-amendment--check-companion-roles-before-omission)
+for new reviews. They supersede the provisional source restrictions below
+where specified. Pilot enrollment still requires independent adjudication.
+
+**Historical draft, December 29, 2026.** The [deposit audit](pocket-deposits.md)
 showed that the strict reader reports a mixture of format restrictions,
 uncertain observations and missing evidence. This proposal separates those
 decisions before any pilot predictions. The source audit was already known
@@ -236,4 +243,75 @@ python -m benchmarks.plinder_queue captures/pilot13/sources > routes.csv
 cmp routes.csv Process/plinder-review-routes.csv
 python -m benchmarks.plinder_queue captures/pilot13/sources --systems > routed-systems.csv
 python -m benchmarks.plinder_review captures/pilot13 --revised --workers 4 > revised-review.csv
+```
+
+## December 30 amendment · Check companion roles before omission
+
+Apply this check after source and processed-file review, before curating
+any protein-only input. [Boltz](../orchestrator/backends/boltz.py) can
+accept multiple ligand descriptions. The [offline scorer](pocket-scoring.md)
+measures one ligand against one protein and omits cofactor checks. The
+[study](../research_plan/pocket-reliability/ProPredict_Pocket_Reliability_Research_Plan.md#initial-scientific-scope)
+reserves unsupported coordination and coupled ligands for later work.
+Preserve all original components and record each decision independently.
+
+The [component inventory](pocket-component-roles.csv) covers all 223
+primary-review records with evidence so far, including the four later-major
+additions. It uses the selected assembly, original revision and PLINDER
+2026-09 annotation table. There are 256 additional non-water labels in 100
+records. PLINDER identifies 14 target ligands as cofactors, seven in records
+with companions. These are flags for investigation. A single requested
+ligand may itself be a cofactor.
+
+Apply the first matching route below, keeping the evidence for every label.
+
+| First review needed | Records | Decision rule |
+|---|---:|---|
+| Component scope | 39 | Check any target cofactor flag or reported companion connection. Verify the partner, symmetry and role. Defer any required unsupported interaction. |
+| Other ligand | 14 | A companion has a separate proper-ligand annotation for the same assembly and instance. Resolve which components the intended system requires. |
+| Unknown role | 50 | At least one companion remains unexplained. Hold until supported by independent evidence. |
+| Possible additive | 4 | Every companion's deposited name occurs in the crystal growth description. Verify it was incidental and document the evidence before omission. |
+| Standard review | 116 | No extra component or target cofactor flag. Continue all common checks, including identity and local support. |
+
+Each inventory token gives deposit label, component code and evidence.
+Connection types come from `_struct_conn` for either partner. They can
+involve crystal contacts. `other_target` matches the assembly, instance,
+label and code. `growth_name` is a case-insensitive literal name match
+in the deposited growth details. Missing evidence stays unknown. Historical
+PLINDER annotations serve as clues only, especially for 7RWO, whose release
+and original deposit have different major versions. No PLINDER annotation
+supersedes the versioned coordinate evidence.
+
+For example, 1V4S passed the [distance diagnostic](pocket-reader-review.md).
+The deposit reports a metal connection for sodium and PLINDER lists glucose
+as a separate target. Both need review before treating MRK as the only ligand.
+The four possible additive cases still require independent checks of local
+quality, the omitted components and the reference pocket. No distance,
+annotation or keyword authorizes an automatic deletion.
+
+### Remaining checks on other exclusions
+
+In the 1,875-system PLINDER replay, 23 primary records have an insertion
+code or numbering break and 179 have missing termini. Keep them under review
+and require a unique mapping against the declared construct. Never infer a
+deleted position from an author-number jump. Conversely, 346 records have
+internal missing positions as their only sensitivity reason. Their effect on
+the endpoint is unknown. Keep these separate.
+
+Another 34 have alternate locations as their only sensitivity reason and
+all carry the distant sidechain flag. Check every alternate against the
+pocket, backbone and ligand before reconsidering those cases. The summary
+flags alone cannot prove all alternates are distant. The 67 unresolved
+assembly-operation cases need explicit copy and transform verification.
+Retain the current tiers until those checks exist. Keep all excluded and
+held records for grouped split review.
+
+Reproduce with the original [PLINDER](plinder-review.md),
+[FoldBench](foldbench-review.md), [Astex](astex-review.md) and
+[historical](pocket-deposits.md) files, plus the full annotation table
+listed in the [ligand review](pocket-ligand-links.md).
+
+```sh
+python -m benchmarks.component_roles captures/pilot13 > roles.csv
+cmp roles.csv Process/pocket-component-roles.csv
 ```
