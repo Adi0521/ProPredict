@@ -42,3 +42,46 @@ of the original 1,875-system PLINDER review.
 python -m benchmarks.foldbench_queue captures/pilot13/sources > screen.csv
 cmp screen.csv Process/foldbench-screen.csv
 ```
+
+## Step 2 · Verify the archived evidence
+
+The [source review](foldbench-review.csv) retains all 27 matched interfaces.
+One reached primary review, 23 reached sensitivity review and three were
+unresolved due to unsupported residues. Twenty of the sensitivity reviews
+have alternate positions, 20 have incomplete backbone occupancy and seven
+have internal gaps. These flags overlap. The sole primary review,
+[7UAD](https://www.rcsb.org/structure/7UAD), has 324 declared positions
+and missing terminal observations. Independent checks of the construct,
+ligand role and local experimental evidence are still pending.
+
+The [FoldBench repository](https://github.com/BEAM-Labs/FoldBench) links
+the [original reference archive](https://drive.google.com/file/d/17KdWDXKATaeHF6inPxhPHIRuIzeqiJxS/view).
+I retained just the 30 assembly CIFs from the accession screen. The files
+use anonymized entry IDs, so the check pairs files by their roster names
+and verifies both listed chains. For all 27 exact matches, 45,788 protein
+and 630 ligand heavy atom sites agree with the [versioned deposits](https://www.rcsb.org/docs/programmatic-access/file-download-services).
+Compare label chain, sequence index, component, atom, element and alternate
+position. Require equal occupancy and at most 0.002 Å difference per
+coordinate in the saved frame. No fitting or rewriting is used. This
+comparison covers these two chains only. It does not validate the strict
+reader, the experimental density or the biological role of other components.
+
+To reproduce, use the same bench and pocket extras and sources directory
+as in [the PLINDER review](plinder-review.md), including the full
+[annotation table](pocket-ligand-links.md). Inside `captures/pilot13/foldbench`,
+place the assembly CIFs in `native/`, the 30 versioned mmCIF files in
+`plinder-deposits/` and the 27 matched SDFs in `plinder-sdf/` using the
+same naming scheme as before. Extract the SDF bytes by accession and
+ligand asymmetric chain from the release's [ligand archives](https://cameo3d.org/plinder/PLINDER-2026-09/ligand_archives/).
+The following directory digests use the PLINDER review convention.
+
+```text
+439c8adfc3a1f9b0eaabf981800d81155d944c2ef5efd3e99b240b4e50788aae  native/*.cif
+3b21e0f0baa5398da62da2ac5b02356abe35911d0cea57b7671820b57bb80b3b  plinder-deposits/*.cif.gz
+3f14def2da7286c37010df5316316278c877aa87f0f3eaa567fd81d8bb2d43b4  plinder-sdf/*.sdf
+```
+
+```sh
+python -m benchmarks.foldbench_review captures/pilot13 > review.csv
+cmp review.csv Process/foldbench-review.csv
+```
