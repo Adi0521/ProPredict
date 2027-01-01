@@ -124,3 +124,38 @@ Reproduce with the same PLINDER 2026-09 snapshot and paired local files.
 python -m benchmarks.reference_alternates captures/pilot13 > alternates.csv
 cmp alternates.csv Process/pocket-reference-alternates.csv
 ```
+
+## Step 4 · Check assemblies with multiple operations
+
+December 31, 2026. The [assembly audit](pocket-reference-assemblies.csv)
+resolved all 67 `assembly_operations` blocks in the [pinned review](pocket-review-policy.md).
+They belong to 31 distinct deposits. PLINDER identifies one protein chain
+per selected system, while the specified assembly generates several copies
+of that chain. Using the identity operation alone would change the assembly.
+
+| Copies in selected assembly | Deposits | System records |
+|---:|---:|---:|
+| 2 | 27 | 54 |
+| 3 | 3 | 9 |
+| 4 | 1 | 4 |
+
+The [check](../benchmarks/reference_assemblies.py) requires one deposited
+polymer chain, the exact revision, a matching protein and ligand instance,
+and one generator listing both labels. For these explicit operation lists
+it verifies the deposited oligomer count, distinct finite transforms,
+orthogonality and a determinant of +1. The absolute numerical tolerance is
+0.000001. Unsupported expressions and conflicting evidence stop the audit.
+No coordinates are moved. This does not establish a biological preference
+between the assemblies.
+
+Each record maps to an existing author-defined monomer in the same deposit
+with the same ligand label and component. Of those **31 distinct monomers**,
+six were already in primary review, 17 in sensitivity and eight unresolved.
+Keep the 67 assembly records as separate exclusions for the single-protein
+profile. They add no new monomer or independent observation. Preserve their
+IDs for split checks. The historical rejection ledger remains unchanged.
+
+```sh
+python -m benchmarks.reference_assemblies captures/pilot13 > assemblies.csv
+cmp assemblies.csv Process/pocket-reference-assemblies.csv
+```
