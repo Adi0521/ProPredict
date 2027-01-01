@@ -75,3 +75,36 @@ This comparison is at the deposited-source level. It makes no claim about
 the processed archive receptor, FoldBench native file, density, or suitability
 for scoring. Those independent checks still apply before enrollment. The
 shared checks and historical defaults passed 66 focused tests.
+
+## Step 4 · Reproduce the offline run and reuse evidence
+
+Use the project environment with the pocket audit dependencies installed.
+From the repository root run
+
+```sh
+export PYTHONPATH=.venv/pocket-deps
+python -m benchmarks.pocket_screen captures/pilot13 --workers 6
+```
+
+The [runner](../benchmarks/pocket_screen.py) only reads local inputs.
+The capture root holds `posebusters.zip`, the existing `sources/` snapshots
+and the original paired `plinder-deposits/` and `plinder-sdf/` directories.
+Search those pairs independently in the root, `other-single/`, `astex/`,
+`foldbench/`, then `unified/`. For the extra named matches I filled the
+last pair from the [versioned archive](https://files-versioned.wwpdb.org/pdb_versioned/data/entries/)
+and [release ligand shards](https://cameo3d.org/plinder/PLINDER-2026-09/ligand_archives/).
+Use the middle two accession characters as the shard name. Extract only
+the matching PDB ID and ligand asym ID, exactly one SDF. Keep
+`pdb_0000<entry>_xyz_v<major>-<minor>.cif.gz` and `<entry>_<asym>.sdf`.
+The local captures and cache are outside version control.
+
+Outputs default to `unified/results/`. The ledger accounts for every
+roster ID. The evidence table includes both file hashes. The provenance
+file records metadata digests, dependency versions, policy, evidence code
+and the ordered set of evidence keys. Each [cache entry](../benchmarks/screen_cache.py)
+also depends on the exact candidate and both file contents. Missing files
+are distinguished from present files. Corrupt checksums trigger recomputation.
+The cache is an optimization for trusted local snapshots. Source files
+must stay fixed during a run. Use `--no-cache` to bypass reads and writes,
+`--output PATH` for an independent replay or `--policy FILE` to compare
+another validated configuration. Timing and hit counts go to stderr.
