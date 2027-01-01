@@ -8,8 +8,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy.optimize import Bounds, LinearConstraint, milp
-from scipy.sparse import coo_matrix
+from scipy.sparse import coo_matrix, triu
 
+from benchmarks.ligand_link_audit import load_nodes, load_scores
 from benchmarks.pocket_group_audit import partition
 from benchmarks.pocket_sparsity import load
 from benchmarks.screen_cache import fingerprint
@@ -20,8 +21,7 @@ SIMPLE = ("standard", "tag_only")
 PROTECTED = ("protein", "pocket", "receptor", "ligand")
 
 
-def trial_pool(root):
-    graph, table = load(root)
+def trial_pool(graph, table):
     table = table[table.source_tier.eq("primary_review")].copy()
     # Broader sensitivity condition keeps all frozen links in addition to ligand 50.
     broad = partition(graph.rows, ("entry", "ccd", "ligand_70", "ligand_50"), graph.links)
@@ -156,21 +156,68 @@ def evaluate(table, assignment, ligand, cap, targets=TARGETS):
     )
 
 
-def trials(table):
-    for ligand in ("ligand", "broad"):
+def observed_links(graph, nodes, scores):
+    """Keep every recorded >=50 edge between reviewed rows, including non-primary bridges."""
+    if graph.primary - nodes.keys():
+        raise ValueError("unmapped primary ligand")
+    labels = {}
+    for key, node in nodes.items():
+        label = graph.rows[key]["ligand_70"]
+        if labels.setdefault(node, label) != label:
+            raise ValueError("one ligand node has inconsistent release labels")
+    keys = sorted(nodes)
+    ids = np.array([nodes[k] for k in keys], dtype=int)
+    local = triu(scores[ids, :][:, ids], k=1, format="coo")
+    links, pairs = [], []
+    for i, j, score in zip(local.row, local.col, local.data, strict=True):
+        if score < 50:
+            continue
+        a, b = keys[i], keys[j]
+        links.append((a, b))
+        if a in graph.primary and b in graph.primary:
+            pairs.append((graph.system_ids[a], graph.system_ids[b], score))
+    labels = partition(graph.rows, ("entry", "ccd", "ligand_70"), graph.links + links)
+    return {graph.system_ids[k]: labels[k] for k in graph.primary}, pairs
+
+
+def trials(table, pairs=None):
+    """Replay the earlier examples and check all observed primary-to-primary pairs."""
+    rules = ("ligand", "broad") if pairs is None else ("ligand", "observed", "broad")
+    for ligand in rules:
         for cap in CAPS:
             assignment = solve(table, ligand, cap)
             result = dict(ligand_rule=ligand, cap_pct=cap, feasible=assignment is not None)
             if assignment is not None:
                 result.update(evaluate(table, assignment, ligand, cap))
+            if assignment is not None and pairs is not None:
+                cross = [
+                    w for a, b, w in pairs if a in assignment and b in assignment and assignment[a] != assignment[b]
+                ]
+                if any(w >= 70 for w in cross) or (ligand != "ligand" and cross):
+                    raise ValueError("unexpected shared ligand score across pools")
+                result.update(cross_pool_pairs_50=len(cross), highest_crossing=max(cross, default=""))
+                for split in TARGETS:
+                    selected = table.loc[sorted(k for k, v in assignment.items() if v == split)]
+                    result[split + "_receptors"] = selected.receptor.nunique()
+                    result[split + "_ligands"] = selected[ligand].nunique()
             yield result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
+    parser.add_argument("--scores", action="store_true")
     args = parser.parse_args()
-    pd.DataFrame(trials(trial_pool(args.root))).convert_dtypes().to_csv(sys.stdout, index=False)
+    graph, evidence = load(args.root)
+    table = trial_pool(graph, evidence)
+    pairs = None
+    if args.scores:
+        sources = args.root / "sources"
+        nodes, size = load_nodes(sources, graph.rows)
+        labels, pairs = observed_links(graph, nodes, load_scores(sources / "retained.parquet", size))
+        table["observed"] = table.index.map(labels)
+    rows = trials(table, pairs)
+    pd.DataFrame(rows).convert_dtypes().to_csv(sys.stdout, index=False)
 
 
 if __name__ == "__main__":

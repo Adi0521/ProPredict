@@ -114,3 +114,24 @@ def test_broad_endpoints_cannot_be_split_and_repetition_cap_is_enforced():
     rows.loc["a", "broad"] = "other"
     assert solve(rows, "broad", 50, {"pilot": 1, "other": 2}) is None
     assert solve(rows, "broad", 100, {"pilot": 1, "other": 2}) is not None
+
+
+def test_observed_score_paths_keep_indirect_ligand_links_and_separate_raw_pairs():
+    from scipy.sparse import csr_matrix
+
+    from benchmarks.pocket_group_audit import ReviewGraph
+    from benchmarks.pocket_partition_trial import observed_links
+
+    rows = {k: dict(ligand_70=k, entry=k, ccd=k) for k in "abcd"}
+    graph = ReviewGraph(rows, set(rows), set("acd"), [], [], {k: "id-" + k for k in rows})
+    # b is not primary and connects a with c. d only has a score below 50.
+    scores = csr_matrix([[0, 50, 0, 0], [50, 0, 63, 0], [0, 63, 0, 49], [0, 0, 49, 0]])
+    nodes = {k: i for i, k in enumerate("abcd")}
+    labels, pairs = observed_links(graph, nodes, scores)
+    assert labels["id-a"] == labels["id-c"] != labels["id-d"]
+    assert pairs == []
+    graph.primary.add("b")
+    _, pairs = observed_links(graph, nodes, scores)
+    assert pairs == [("id-a", "id-b", 50), ("id-b", "id-c", 63)]
+    with pytest.raises(ValueError, match="unmapped"):
+        observed_links(graph, {"a": 0}, scores)

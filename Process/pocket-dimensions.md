@@ -167,3 +167,11 @@ cmp outside.csv Process/pocket-dimensions-outside.csv
 All five CSVs reproduced byte for byte. The offline regression suite
 passed 645 tests with three integration tests deselected. The overlapping
 Boltz run passed 24 with two skipped. Ruff lint and format checks passed.
+
+### Follow-up · Sensitivity to skipped records
+
+The [partition trial](pocket-partition-trial.md) quantifies why 27
+primary cases remain outside the largest component and tests an alternative
+on all 613. Some example allocations fill every requested slot, but every
+one splits an existing joint group. The adopted policy and empty pilot
+manifest remain unchanged.

@@ -91,3 +91,60 @@ cmp trial.csv Process/pocket-partition-trial.csv
 
 Nine focused tests passed, including infeasibility, same-pool repeats,
 cross-pool conflicts, skipped bridges and stable results under reordered input.
+
+## Step 3 · Check the raw recorded ligand similarities
+
+The existing ligand pair ledger was constructed to connect different
+starting groups. It does not enumerate every similarity inside the
+largest starting group. Reusing it alone after separating that group
+can miss links. We therefore checked the [pinned score graph](pocket-ligand-links.md)
+for all reviewed records with a mapped ligand, using the existing
+reciprocal ECFP4 Tanimoto score scale of 0 to 100. All primary ligands
+must map. Count unordered selected record pairs in different pools
+with a recorded score of at least 50. Repeated copies of the same score
+node already share the ligand 70 label and cannot cross pools.
+
+The [score audit](pocket-partition-scores.csv) compares three policies.
+Each preserves the full receptor grouping and the original ligand links.
+The concentration cap is the largest permitted fraction of any later
+pool occupied by one receptor group or one ligand group. The pilot
+always uses 20 distinct groups of each kind.
+
+| Added ligand protection at a 20% cap | Fits 20/60/60/120 | Direct pairs crossing at 50 or above | Release ligand 50 groups crossing | Standard or tag-only pilot slots |
+|---|---|---:|---:|---:|
+| None beyond the frozen ligand groups | Yes | 58 | 4 | 16 |
+| All observed links at 50 or above within the reviewed graph | Yes | 0 | 3 | 12 |
+| Full release ligand 50 components | No | — | — | — |
+
+The first example permits a recorded cross-pool similarity of 65.2.
+For the second, form connected ligand groups with every observed
+link at 50 or above, including paths through non-primary records.
+The example fills the 120-slot pool with 24 receptor and 55 ligand
+groups. Of 353 skipped primary records, 160 touch two pools through
+different dimensions. Three broader ligand 50 components remain
+shared through paths outside the reviewed graph. Under the full release
+rule the first feasible cap on this grid is 40%. The grid is exploratory
+and does not identify the exact minimum feasible cap.
+
+**Implication for the pilot.** Keep all 613 cases available for review.
+The 27-case list is a conservative starting point under the current
+policy. It cannot establish how sparse future sources would be.
+Before considering a change, examine the three broader components and
+the proposed separation of mixed paths through skipped rows. Check
+the quality bottleneck independently. In the second 20% example, 178
+slots have construct questions and 63 have component questions. Even
+a favorable grouping result cannot resolve those questions. Two hundred
+and sixty slots do not imply 260 eligible or independent systems.
+Any change requires a dated protocol amendment, a new split check and
+another audit on the adjudicated roster before predictions. No assignment
+from these trials is authorized for use.
+
+```sh
+python -m benchmarks.pocket_partition_trial captures/pilot13 --scores > scores.csv
+cmp scores.csv Process/pocket-partition-scores.csv
+```
+
+The full score table reproduced byte for byte and the original trial
+rows and assignment digests matched. The regression suite passed
+657 tests with three integration tests deselected. The overlapping
+Boltz run passed 24 with two skipped. Ruff lint and formatting passed.
