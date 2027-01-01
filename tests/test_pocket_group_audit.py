@@ -122,3 +122,13 @@ def test_cutoff_diagnostics_count_separated_pairs_and_preserve_ledger():
     assert report[70, 70, "fixed_pairs"]["separated_shared_label_pairs"] == 1
     assert report[70, 70, "fixed_pairs"]["separated_explicit_edges"] == 0
     assert report[70, 70, "release"]["separated_explicit_edges"] == 1
+
+
+def test_boundary_uses_current_system_ids_and_preserves_alternate_paths():
+    from benchmarks.pocket_group_audit import ReviewGraph, boundary_pairs
+
+    rows = {k: {"pocket_50": "same", "pocket_70": k} for k in "abcd"}
+    graph = ReviewGraph(rows, set(rows), set("abc"), [("a", "d"), ("d", "b")], [], {"a": "3", "b": "1", "c": "2"})
+    result = list(boundary_pairs(graph))
+    assert [(r["system_a"], r["system_b"]) for r in result] == [("1", "2"), ("2", "3")]
+    assert all(r["alternative_group_a"] != r["alternative_group_b"] for r in result)

@@ -5,6 +5,7 @@ import json
 import sys
 from collections import Counter
 from dataclasses import dataclass
+from dataclasses import field as data_field
 from itertools import combinations
 from pathlib import Path
 
@@ -30,6 +31,7 @@ class ReviewGraph:
     primary: set
     reviewed: list
     expansion: list
+    system_ids: dict = data_field(default_factory=dict)
 
     @property
     def links(self):
@@ -119,7 +121,14 @@ def frozen_graph(root):
     queue = pd.read_csv(ROOT / "pocket-unified-queue.csv").set_index("system_id", verify_integrity=True)
     if {k: expected[k] for k in primary} != queue.review_group.to_dict():
         raise ValueError("different primary queue")
-    return ReviewGraph(rows, set(aliases.values()), {aliases[k] for k in primary}, reviewed, expansion)
+    return ReviewGraph(
+        rows,
+        set(aliases.values()),
+        {aliases[k] for k in primary},
+        reviewed,
+        expansion,
+        {v: k for k, v in aliases.items()},
+    )
 
 
 def largest(graph):
@@ -257,14 +266,39 @@ def cutoff_report(graph):
                 )
 
 
+def boundary_pairs(graph):
+    """List only primary pairs separated by raising pocket 50 to 70 with all recorded edges fixed."""
+    current = partition(graph.rows, BASELINE, graph.links)
+    variant = partition(graph.rows, tuple("pocket_70" if f == "pocket_50" else f for f in BASELINE), graph.links)
+    for a, b in combinations(sorted(graph.primary, key=graph.system_ids.__getitem__), 2):
+        left, right = graph.rows[a], graph.rows[b]
+        if left["pocket_50"].strip() and left["pocket_50"] == right["pocket_50"] and variant[a] != variant[b]:
+            yield dict(
+                pocket_50=left["pocket_50"],
+                current_group=current[a],
+                system_a=graph.system_ids[a],
+                system_b=graph.system_ids[b],
+                pocket_70_a=left["pocket_70"],
+                pocket_70_b=right["pocket_70"],
+                alternative_group_a=variant[a],
+                alternative_group_b=variant[b],
+            )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    reports = {"pairs": direct_report, "ablations": ablations, "labels": label_effects, "cutoffs": cutoff_report}
+    reports = {
+        "pairs": direct_report,
+        "ablations": ablations,
+        "labels": label_effects,
+        "cutoffs": cutoff_report,
+        "boundary": boundary_pairs,
+    }
     parser.add_argument("--report", choices=reports, default="pairs")
     args = parser.parse_args()
     graph = frozen_graph(args.root)
-    if args.report == "cutoffs":
+    if args.report in {"cutoffs", "boundary"}:
         add_release_labels(graph.rows, args.root / "sources")
     pd.DataFrame(reports[args.report](graph)).to_csv(sys.stdout, index=False)
 

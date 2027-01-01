@@ -147,3 +147,31 @@ including the focused tests, three integration tests deselected). The
 separate Boltz run passed 24 with two skipped. Ruff passed. The pairs
 and rule-comparison tables reproduced byte for byte after adding the
 individual label and cutoff diagnostics.
+
+## Step 4 · Identify the cases affected by raising pocket 50 to 70
+
+The [review table](pocket-group-boundary.csv) contains 254 unordered
+primary pairs involving 166 systems. Each pair shares a pocket 50 label
+and ends up in different groups at pocket 70 after keeping the other
+fields, intermediate records and explicit edges. The system IDs join to
+the [current queue](pocket-unified-queue.csv). Alternative group IDs
+are diagnostic labels only.
+
+These pairs span eight pocket 50 labels and 12 distinct pairs of
+alternative groups. Three labels account for 244 of the 254 pairs.
+Start with `c1` (191), then `c11` (31) and `c2` (22). Reuse source
+checks per unique system while retaining pair-specific decisions. This
+table only covers pairs of primary records with a shared label. It omits
+links through non-primary records, which also require validation before
+any split change. No pair was adjudicated here.
+
+```sh
+python -m benchmarks.pocket_group_audit captures/pilot13 --report boundary > boundary.csv
+cmp boundary.csv Process/pocket-group-boundary.csv
+```
+
+The extra test verifies that historical aliases resolve to current IDs
+and an alternate path through a non-primary row keeps a pair out of the
+table. Final regression results were 634 passed and three deselected.
+The separate Boltz run passed 24 with two skipped. Ruff passed.
+All five CSV outputs reproduced byte for byte in the final replay.
