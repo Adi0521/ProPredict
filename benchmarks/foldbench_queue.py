@@ -46,8 +46,8 @@ def _native_chain(value: str) -> str:
     return f"{instance or '1'}.{asym}"
 
 
-def screen(root: Path) -> pd.DataFrame:
-    """Classify every FoldBench interface against the local PLINDER snapshot."""
+def read_interfaces(root: Path) -> pd.DataFrame:
+    """Read and validate the named interface roster without applying a screen."""
     root = Path(root)
     foldbench_path = root / "foldbench.csv"
     if not foldbench_path.is_file():
@@ -77,6 +77,13 @@ def screen(root: Path) -> pd.DataFrame:
     foldbench["native_ligand_chain_asym_id"] = foldbench["native_chain_id_2"].map(_native_chain)
     foldbench["foldbench_ligand_ccd_code"] = foldbench.ligand_id.str[1:-1].str.upper()
 
+    return foldbench
+
+
+def screen(root: Path) -> pd.DataFrame:
+    """Classify every FoldBench interface against the local PLINDER snapshot."""
+    root = Path(root)
+    foldbench = read_interfaces(root)
     broad, qualifying, sources = metadata_filters(root)
     foldbench_accessions = set(foldbench["entry_pdb_id"])
     broad = broad[broad["entry_pdb_id"].str.lower().isin(foldbench_accessions)]

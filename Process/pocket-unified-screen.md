@@ -21,3 +21,35 @@ chain in the annotated system, one proper ligand, zero covalent ligands and
 passing source validation. Those constraints are fixed in this version.
 A change in scientific scope requires explicit implementation and review.
 Historical commands and scored thresholds remain unchanged.
+
+## Step 2 · Normalize the four frozen rosters
+
+[Adapters and gates](../benchmarks/screen_roster.py) use the original
+[PLINDER](plinder-review.md), [FoldBench](foldbench-review.md) and
+[Astex](astex-review.md) audit inputs. Both archive lists come from the
+SHA-256 checked PoseBusters ZIP. FoldBench retains the assembly and both
+chain instances. For archive records require a unique accession and ligand
+code match in the **unfiltered** annotations. No first-passing substitute.
+Where all systems at an accession already fail, report the mismatch and
+the failed gates together. Otherwise hold ambiguous identities.
+
+Apply method, resolution, assembly state, polymer type, receptor type,
+chain count, covalent count, validation, annotation completeness, proper
+ligand count and atom-count checks in that order. Multiple protein copies
+in the entry, additional annotated ligand chains, and mixed or unknown
+taxonomy stay visible for review. Keep both single-taxonomy strata.
+Reserve named accessions in PLINDER, then count each exact named system
+once in PoseBusters, Astex, FoldBench order. Retain every alias in the
+ledger. Metadata routes are mutually exclusive.
+
+| Roster | Inputs | Excluded | Reserved | Duplicate | Manual | Direct |
+|---|---:|---:|---:|---:|---:|---:|
+| PLINDER | 611,929 | 591,868 | 2,356 | 0 | 13,674 | 4,031 |
+| PoseBusters | 428 | 337 | 0 | 0 | 61 | 30 |
+| Astex Diverse | 85 | 67 | 0 | 0 | 8 | 10 |
+| FoldBench | 558 | 450 | 0 | 13 | 56 | 39 |
+
+The 4,031 direct PLINDER IDs reproduce the union of the earlier human
+and other-single reviews. The 79 named records include 29 other-single
+records. These counts describe exact source matches. The historical
+processed-receptor review used different criteria and is preserved separately.
