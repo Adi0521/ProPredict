@@ -95,3 +95,63 @@ cmp expansion.csv Process/plinder-expansion-review.csv
 python -m benchmarks.plinder_expansion_checks captures/pilot13 --workers 3 > checks.csv
 cmp checks.csv Process/plinder-expansion-checks.csv
 ```
+
+## Step 3 · Count groups before proposing a pilot roster
+
+The [overlap replay](plinder-expansion-overlap.csv) uses the corrected
+PLINDER source tiers, the [prior review labels](pocket-overlap-labels.csv)
+and the [FoldBench and Astex comparison](astex-review.md). Keep all 2,156
+[new labels](plinder-expansion-labels.csv) in the grouping graph, including
+sensitivity and unresolved records. In the matched scope include the 27
+reviewed FoldBench and nine reviewed Astex records. The broad scope uses
+all 140 and 19 respective labels, including screened-out links.
+
+Apply the [previous ligand decisions](pocket-ligand-second-review.md)
+unchanged. The review-based policies conservatively retain the 222 new
+cross-group record pairs in the existing 50 to 70 similarity band. They
+have no new expert adjudication. Full-release label policies use only
+their corresponding published grouping fields. Both earlier benchmark
+reports replayed byte for byte after sharing the group membership code.
+
+| Groups containing primary reviews | Before, matched | Before, broad | After, both scopes |
+|---|---:|---:|---:|
+| Release ligand cutoff 70 | 22 | 22 | 39 |
+| Second review | 19 | 18 | 26 |
+| Reconciled | 18 | 17 | 26 |
+| Keep links flagged by either reviewer | 17 | 16 | 26 |
+| Full release ligand components at 50 | 11 | 11 | 17 |
+
+**The additional systems improve diversity, with strong concentration.**
+Across 609 primary-review records, the conservative reviewer policy
+leaves 13 groups containing prior primary records after all new links
+are applied. Thirteen more groups contain expansion primary records only
+among their primary members. Links through new rows merge some earlier
+groups, so the net gains are nine in the matched scope and ten in the
+broad scope. These counts are provisional. No partition has been assigned.
+
+The [focused membership table](plinder-expansion-groups.csv) uses the
+broad scope and the policy that keeps links flagged by either reviewer.
+The 17 complete, standard, unflagged records span four groups. Adding
+the five tag-only reviews brings that to five. Eighteen of the 22 share
+one group. Three groups have no link to any prior row. These use the
+same full graph as the main comparison, with no regrouping of the small
+subset. The group name is the lexicographically smallest connected ID,
+not a proposed representative. Under the full release cutoff of 50 the
+22 span only two groups.
+
+Use the [existing score graph](pocket-ligand-links.md) and release labels.
+
+```sh
+python -m benchmarks.plinder_expansion_overlap captures/pilot13 --labels > labels.csv
+python -m benchmarks.plinder_expansion_overlap captures/pilot13 > overlap.csv
+python -m benchmarks.plinder_expansion_overlap captures/pilot13 --groups > groups.csv
+cmp labels.csv Process/plinder-expansion-labels.csv
+cmp overlap.csv Process/plinder-expansion-overlap.csv
+cmp groups.csv Process/plinder-expansion-groups.csv
+```
+
+The next curation pass should review representatives across groups before
+considering additional members of a concentrated group. Verify the exact
+construct, scope, assembly, ligand, local experimental support and processed
+correspondence before enrollment. Keep the five tag-only cases separate
+until boundary evidence is reviewed.

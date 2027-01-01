@@ -67,7 +67,7 @@ def grouping_labels(rows, sources):
     )
 
 
-def compare(rows, added, fields, links):
+def linked_groups(rows, added, fields, links):
     """Allow a new record to join two existing groups even if it was screened out."""
     if rows.keys() & added.keys():
         raise ValueError("duplicate review IDs")
@@ -77,14 +77,20 @@ def compare(rows, added, fields, links):
         field = f"edge_{idx}"
         fields.append(field)
         combined[a][field] = combined[b][field] = "linked"
-    groups = connected_groups(combined, tuple(fields))
+    return connected_groups(combined, tuple(fields))
 
+
+def group_totals(rows, added, groups):
     def primary_groups(subset):
         return {groups[k] for k, r in subset.items() if r["tier"] == "primary_review"}
 
     prior = primary_groups(rows)
     new = primary_groups(added)
     return len(prior), len(new - prior), len(prior | new)
+
+
+def compare(rows, added, fields, links):
+    return group_totals(rows, added, linked_groups(rows, added, fields, links))
 
 
 def report(sources, root=ROOT):
@@ -95,7 +101,7 @@ def report(sources, root=ROOT):
     yield from compare_scopes(sources, root, old, {}, added)
 
 
-def compare_scopes(sources, root, old, prior, added):
+def scope_memberships(sources, root, old, prior, added):
     """Preserve previous expansion records and count gains from this source only."""
     if old.keys() & prior.keys() or (old.keys() | prior.keys()) & added.keys():
         raise ValueError("duplicate review IDs")
@@ -125,18 +131,15 @@ def compare_scopes(sources, root, old, prior, added):
             links = []
             if name in policies:
                 links = [(p["row_a"], p["row_b"]) for p in ledger if p["pair_id"] in policies[name]] + extra
-            retained, gain, total = compare(
-                old | previous, subset, RELEASE_50 if name == "release_50" else BASELINE, links
-            )
-            yield (
-                scope,
-                len(subset),
-                name,
-                sum(a in subset or b in subset for a, b in extra) if name in policies else "",
-                retained,
-                gain,
-                total,
-            )
+            baseline = old | previous
+            groups = linked_groups(baseline, subset, RELEASE_50 if name == "release_50" else BASELINE, links)
+            pairs_added = sum(a in subset or b in subset for a, b in extra) if name in policies else ""
+            yield scope, name, pairs_added, baseline, subset, groups
+
+
+def compare_scopes(sources, root, old, prior, added):
+    for scope, name, pairs_added, baseline, subset, groups in scope_memberships(sources, root, old, prior, added):
+        yield scope, len(subset), name, pairs_added, *group_totals(baseline, subset, groups)
 
 
 def main(label_builder, report_builder, description):
