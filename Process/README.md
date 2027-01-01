@@ -170,7 +170,7 @@ review. The pilot has no enrolled systems or assigned splits.
 | Grouping audit | [Labels](pocket-group-labels.csv) · [Pairs](pocket-group-pairs.csv) · [Rule comparisons](pocket-group-ablations.csv) · [Cutoffs](pocket-group-cutoffs.csv) · [Boundary cases](pocket-group-boundary.csv) |
 | Diversity | [Members](pocket-dimensions-members.csv) · [Coverage](pocket-dimensions-coverage.csv) · [Named comparisons](pocket-dimensions-named.csv) |
 | Split constraints | [Capacity](pocket-dimensions-capacity.csv) · [Outside cases](pocket-dimensions-outside.csv) · [Sparsity](pocket-sparsity.csv) · [Bridges](pocket-sparsity-bridges.csv) |
-| Alternatives | [Partition trial](pocket-partition-trial.csv) · [Similarity scores](pocket-partition-scores.csv) · [Crossing components](pocket-ligand-crossings.csv) · [Paths](pocket-ligand-paths.csv) |
+| Alternatives | [Partition trial](pocket-partition-trial.csv) · [Similarity scores](pocket-partition-scores.csv) · [Crossing components](pocket-ligand-crossings.csv) · [Paths](pocket-ligand-paths.csv) · [Protection trials](pocket-ligand-protection.csv) |
 
 </details>
 

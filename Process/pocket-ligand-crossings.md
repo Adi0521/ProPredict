@@ -81,3 +81,62 @@ cmp paths.csv Process/pocket-ligand-paths.csv
 The 20 focused trial and crossing tests cover repeated nodes, omitted
 scores, reciprocal checks, a path through an unreviewed node and a longer
 alternative path surviving a higher cutoff.
+
+## Step 3 · Can the three crossings be avoided?
+
+[Repeat the allocation](pocket-ligand-protection.csv) for every subset of
+the three labels. Restrict a protected label to at most one pool, allowing
+any of its cases to be omitted. Keep the same 613 candidate rows, exact
+20/60/60/120 targets, distinct observed endpoints in the pilot and 20%
+later-pool caps on receptor and **observed** ligand groups. This separates
+ownership of a broader label from the cap on the smaller observed groups.
+The [previous broad trial](pocket-partition-trial.md) applied both ownership
+and the cap to the broader groups. Its 20% infeasibility still holds.
+
+The first objective maximizes the number of standard or tag-only pilot
+slots. The other pilot slots require additional checks. No slot has been
+approved. Equivalent optima can result in different crossings or shares.
+The table shows examples, not uniquely necessary replacement clusters.
+
+| Additional protection | Remaining shared ligand 50 labels in example | Maximum simpler pilot slots | Largest later ligand 50 share in example |
+|---|---|---:|---:|
+| None | c0, c2, c296 | 12 | 43.3% |
+| c2 and c296 | c0 | 12 | 41.7% |
+| All except c0 | c0 | 12 | 46.7% |
+| c0 only | c1, c2, c296 | 8 | 93.3% |
+| c0, c2 and c296 | c1 | 7 | 100% |
+| Every ligand 50 label | None | 7 | 95% |
+
+Protecting c2 and c296 alone leaves 2,987 cross-pool pairs in c0 in one
+solution, up from 2,709. The number of shared labels can fall even as
+the number of pairs grows. Locking just the three original groups can
+also move the issue elsewhere.
+
+### Lower bounds on concentration
+
+To distinguish an arbitrary optimum from an unavoidable effect, minimize
+the maximum fraction of any later pool in one protected group. Express
+the fraction in integer units of 1/120. A 60-row pool contributes two
+units per row and the 120-row pool one. Each concentration unit costs
+21, more than all 20 possible pilot gains. Among minimum-concentration
+solutions maximize standard or tag-only pilot slots. The solver used zero
+relative gap. No additional broad-label limit was applied to the pilot.
+
+- Protecting all release ligand 50 labels requires a worst share of at
+  least **56.7%**. The best-balanced example contains 68 c0 records in
+  the 120-row pool. One merged ligand group still spans pools.
+- Protecting all merged ligand groups, which also keep frozen ligand links
+  and accession relationships through excluded records, raises the minimum
+  worst share to **93.3%**. The example has 112 of 120 records together.
+- Both lower-bound examples have just one standard or tag-only pilot slot.
+  The strongest constraints achieve zero ligand crossings while keeping
+  the original joint conflict. Concentration and separation measure
+  different problems.
+
+```sh
+python -m benchmarks.pocket_ligand_crossings captures/pilot13 --protect > protect.csv
+cmp protect.csv Process/pocket-ligand-protection.csv
+```
+
+The targeted suite passed 669 tests with three integration tests deselected.
+The overlapping Boltz run passed 24 with two skipped. Ruff passed.

@@ -1,0 +1,14 @@
+field,protected,objective,feasible,crossing_labels,cross_pairs,merged_conflicts,largest_later_label,largest_pool,largest_count,largest_pct,pilot_standard_or_tag,joint_conflicts,assignment_sha256
+ligand_50,none,pilot,True,c0|c2|c296,2727,2,c0,calibration,26,43.333000,12,1,1e4fa7982e996c6e97703cb3e54d33d3da957901345e6b81a29a207a646ae732
+ligand_50,c0,pilot,True,c1|c2|c296,42,2,c0,development,56,93.333000,8,1,9c239c7de5e0d99a48343b233a1314f1638555eea6ee1bd265003523353f8682
+ligand_50,c2,pilot,True,c0|c296,2682,2,c0,development,26,43.333000,12,1,b5239babcc3f297edc84890c393ef35044d2747cb883ec8c79f88807bb37e7e0
+ligand_50,c296,pilot,True,c0,2941,1,c0,development,35,58.333000,12,1,ba3d5feba599d3fcc05e32f688efe187624142b7d1635a3ee61b09e32e2ab2b6
+ligand_50,c0|c2,pilot,True,c1|c296,25,2,c0,calibration,56,93.333000,7,1,ff57039545384790bf7929afb7e9ba5da3d80d7d7beb6977961007ab709de1da
+ligand_50,c0|c296,pilot,True,c2,16,1,c0,calibration,59,98.333000,8,1,841fe83dc3fc3e61a4c579bc7eeb84a80f664761892448424a10935363f8fd9b
+ligand_50,c2|c296,pilot,True,c0,2987,1,c0,calibration,25,41.667000,12,1,caaa531d6ae082796811dbee2725bc284891a86d21372f0c6a4806bd4bc565b9
+ligand_50,c0|c2|c296,pilot,True,c1,24,1,c0,calibration,60,100.000000,7,1,e3fb92f1bc0852804bf8b115ed191980b65ebe5a611e9975dcca44479e6d981b
+ligand_50,all_except_c0,pilot,True,c0,3392,1,c0,development,28,46.667000,12,1,75256ae7fa3c258813348b753497747733c08f57a3d066d4245a5fbea0b40caf
+ligand_50,all,pilot,True,,0,1,c0,development,57,95.000000,7,1,afb3a17b57cecd9f0b39445e530a1bde86a224df42e16bb155b5d0062056bec5
+ligand_50,all,concentration,True,,0,1,c0,evaluation,68,56.667000,1,1,cab8c5fc941c31d7d64c94a32de531c89f60f6d6bc9c2ffc358ea3cf1a14193c
+broad,all,pilot,True,,0,0,102m__1__1.A__1.C,evaluation,116,96.667000,2,1,06a79e3653a2740dfdf9d47aced6a887ba507436362f124ab424d9cfb8bb6cc4
+broad,all,concentration,True,,0,0,102m__1__1.A__1.C,evaluation,112,93.333000,1,1,7fd56590d807ffdd258da455db4b36810bba88a6021ca389bd469a34a51d3f55

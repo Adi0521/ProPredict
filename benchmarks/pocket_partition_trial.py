@@ -1,6 +1,7 @@
 """Counterfactual split capacity on unadjudicated rows. Never emits a pilot manifest."""
 
 import argparse
+import math
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -55,13 +56,29 @@ def limit(split, size, cap):
     return 1 if split == "pilot" else size * cap // 100
 
 
-def solve(table, ligand, cap, targets=TARGETS):
-    """Maximize standard or tag-only pilot slots. Other pools are feasibility counts."""
+def solve(
+    table,
+    ligand,
+    cap,
+    targets=TARGETS,
+    *,
+    exclusive_field="ligand_50",
+    exclusive_labels=frozenset(),
+    minimize_share=False,
+):
+    """Optionally minimize later concentration first, then maximize simpler pilot slots."""
     if not table.index.is_unique or not 0 < cap <= 100:
         raise ValueError("invalid roster or percentage cap")
     fields = ["receptor", ligand, "priority"]
+    if exclusive_labels:
+        if exclusive_field not in table or not set(exclusive_labels).issubset(table[exclusive_field]):
+            raise ValueError("unknown protected component")
+        fields.append(exclusive_field)
     if table[fields].isna().any().any() or table[fields].eq("").any().any():
         raise ValueError("incomplete trial roster")
+    if minimize_share and not exclusive_labels:
+        raise ValueError("need protected groups for concentration objective")
+    scale = math.lcm(*(q for split, q in targets.items() if split != "pilot"))
     buckets = table.sort_index().groupby(fields, sort=True).groups
     members = list(buckets.values())
     sizes = np.array([len(rows) for rows in members])
@@ -69,6 +86,8 @@ def solve(table, ligand, cap, targets=TARGETS):
     for i, key in enumerate(buckets):
         for side in (0, 1):
             endpoints[side, key[side]].append(i)
+        if exclusive_labels and key[3] in exclusive_labels:
+            endpoints[2, key[3]].append(i)
     # Integer counts per bucket and binary occupancy per endpoint and partition.
     # An endpoint can be used in at most one partition, so a bucket cannot be reused.
     n = len(targets)
@@ -88,17 +107,26 @@ def solve(table, ligand, cap, targets=TARGETS):
 
     for j, q in enumerate(targets.values()):
         add([(k, 1) for k in x[:, j]], q, q)
-    for i, ids in enumerate(endpoints.values()):
+    for i, ((side, _), ids) in enumerate(endpoints.items()):
         add([(k, 1) for k in y[i]], 0, 1)
         for j, (split, q) in enumerate(targets.items()):
-            bound = min(limit(split, q, cap), sizes[ids].sum())
+            # Optional release labels restrict pool ownership, not the concentration denominator.
+            bound = min(q if side == 2 else limit(split, q, cap), sizes[ids].sum())
             add([(x[k, j], 1) for k in ids] + [(y[i, j], -bound)], -np.inf, 0)
+            if minimize_share and side == 2 and split != "pilot":
+                # One integer unit represents 1/scale of a pool, exactly for every later target.
+                add([(x[k, j], scale // q) for k in ids] + [(length, -1)], -np.inf, 0)
+    length += int(minimize_share)
     matrix = coo_matrix((data, (rows, cols)), shape=(len(lo), length)).tocsr()
     cost = np.zeros(length)
     for i, key in enumerate(buckets):
         if key[2] not in SIMPLE:
             cost[x[i, list(targets).index("pilot")]] = 1
     upper = np.r_[np.repeat(sizes, n), np.ones(length - offset)]
+    if minimize_share:
+        # A one-unit concentration improvement outweighs all possible pilot gains.
+        cost[-1] = targets["pilot"] + 1
+        upper[-1] = scale
     result = milp(
         cost,
         integrality=np.ones(length),

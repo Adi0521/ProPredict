@@ -135,3 +135,35 @@ def test_observed_score_paths_keep_indirect_ligand_links_and_separate_raw_pairs(
     assert pairs == [("id-a", "id-b", 50), ("id-b", "id-c", 63)]
     with pytest.raises(ValueError, match="unmapped"):
         observed_links(graph, {"a": 0}, scores)
+
+
+def test_keep_release_label_in_one_pool_without_changing_the_endpoint_cap():
+    from benchmarks.pocket_partition_trial import solve
+
+    t = _table()
+    t["ligand_50"] = ["a", "a", "b", "c"]
+    targets = {"pilot": 2, "other": 2}
+    # Two distinct observed endpoints can still share one release component in a pool.
+    result = solve(t, "ligand", 50, targets, exclusive_labels={"a"})
+    assert result["a"] == result["b"]
+    assert solve(t.assign(ligand_50="a"), "ligand", 100, targets, exclusive_labels={"a"}) is None
+    with pytest.raises(ValueError, match="unknown protected"):
+        solve(t, "ligand", 50, targets, exclusive_labels={"missing"})
+
+
+def test_balance_minimizes_fraction_then_prefers_simple_pilot():
+    from benchmarks.pocket_partition_trial import solve
+
+    t = _table()
+    # Keeping the repeated label would fill the later pool with that label.
+    # A unique pilot choice can still leave a balanced pair if the repeated label is omitted.
+    t.loc["e"] = ["protein-e", "pocket-e", "receptor-e", "ligand-e", "joint-e", "broad-e", "standard"]
+    t["ligand_50"] = ["shared", "shared", "c", "d", "e"]
+    t.loc[["a", "b"], "priority"] = "construct"
+    chosen = solve(
+        t, "ligand", 100, {"pilot": 1, "later": 2}, exclusive_labels={"shared", "c", "d", "e"}, minimize_share=True
+    )
+    pilot = [k for k, v in chosen.items() if v == "pilot"]
+    later = [k for k, v in chosen.items() if v == "later"]
+    assert t.loc[pilot, "priority"].eq("standard").all()
+    assert t.loc[later, "ligand_50"].nunique() == 2

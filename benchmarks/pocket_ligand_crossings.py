@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -151,13 +152,66 @@ def path_report(root, summary, table, assignment, scores, reviewed):
     return paths
 
 
+def protection_trials(summary, table, assignment):
+    """Hold the trial endpoints fixed and vary only additional exclusivity constraints."""
+    clusters = sorted(summary.cluster)
+    cases = [
+        ("ligand_50", "|".join(combo) or "none", set(combo), False)
+        for n in range(len(clusters) + 1)
+        for combo in combinations(clusters, n)
+    ]
+    for field in ("ligand_50", "broad"):
+        repeated = set(table[field].value_counts().loc[lambda counts: counts > 1].index)
+        if field == "ligand_50":
+            cases.append((field, "all_except_c0", repeated - {"c0"}, False))
+        cases.extend((field, "all", repeated, objective) for objective in (False, True))
+    for field, case, labels, balance in cases:
+        chosen = solve(table, "observed", 20, exclusive_field=field, exclusive_labels=labels, minimize_share=balance)
+        if case == "none" and chosen != assignment:
+            raise ValueError("did not reproduce baseline")
+        row = dict(
+            field=field, protected=case, objective="concentration" if balance else "pilot", feasible=chosen is not None
+        )
+        if chosen is None:
+            yield row
+            continue
+        checks = evaluate(table, chosen, "observed", 20)
+        selected = table.loc[sorted(chosen)].copy()
+        selected["split"] = selected.index.map(chosen)
+        if selected[selected[field].isin(labels)].groupby(field).split.nunique().gt(1).any():
+            raise ValueError("a protected group was split")
+        conflicts = crossings(table, chosen)
+        later = selected[selected.split.ne("pilot")]
+        counts = later.groupby(["split", field]).size()
+        shares = counts / counts.index.get_level_values("split").map(TARGETS).to_numpy()
+        pool, largest = shares.idxmax()
+        row.update(
+            crossing_labels="|".join(conflicts.cluster),
+            cross_pairs=int(conflicts.cross_pairs.sum()),
+            merged_conflicts=int(selected.groupby("broad").split.nunique().gt(1).sum()),
+            largest_later_label=largest,
+            largest_pool=pool,
+            largest_count=counts[pool, largest],
+            largest_pct=round(shares.max() * 100, 3),
+            pilot_standard_or_tag=checks["pilot_standard_or_tag"],
+            joint_conflicts=checks["current_conflicts"],
+            assignment_sha256=checks["assignment_sha256"],
+        )
+        yield row
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    parser.add_argument("--paths", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--paths", action="store_true")
+    mode.add_argument("--protect", action="store_true")
     args = parser.parse_args()
     data = replay(args.root)
-    report = path_report(args.root, *data) if args.paths else data[0]
+    if args.protect:
+        report = pd.DataFrame(protection_trials(*data[:3]))
+    else:
+        report = path_report(args.root, *data) if args.paths else data[0]
     report.to_csv(sys.stdout, index=False, float_format="%.6f")
 
 
