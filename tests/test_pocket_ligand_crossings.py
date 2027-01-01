@@ -116,3 +116,28 @@ def test_direct_scores_preserve_missing_and_validate_reciprocal(tmp_path):
     table.iloc[1:].to_parquet(path, index=False)
     with pytest.raises(ValueError, match="asymmetric"):
         direct_scores(path, {0, 1}, 4)
+
+
+def test_c0_sensitivity_tracks_two_hop_rows_and_keeps_other_components_intact(monkeypatch):
+    from scipy.sparse import csr_matrix
+
+    from benchmarks import pocket_ligand_crossings as audit
+
+    table = _table([("a", "c0", 0), ("b", "c0", 2), ("bb", "c0", 2), ("d", "c2", 3), ("e", "c2", 4)])
+    # Node 1 is outside the roster. The two selected ligands become separate at 55.
+    scores = csr_matrix([[0, 50, 0, 0, 0], [50, 0, 50, 0, 0], [0, 50, 0, 0, 0], [0, 0, 0, 0, 50], [0, 0, 0, 50, 0]])
+
+    def sample(rows, *args, **kwargs):
+        assert rows.at["d", "protected"] == rows.at["e", "protected"] == "c2"
+        first = "calibration" if rows.at["a", "protected"] == rows.at["b", "protected"] else "pilot"
+        return {"a": first, "b": "calibration", "bb": "calibration", "d": "development"}
+
+    monkeypatch.setattr(audit, "solve", sample)
+    monkeypatch.setattr(
+        audit,
+        "evaluate",
+        lambda *args: dict(pilot_standard_or_tag=1, ligand_50_conflicts=1, current_conflicts=1, assignment_sha256="x"),
+    )
+    rows = list(audit.sensitivity(table, scores))
+    assert [r["two_step_pairs"] for r in rows] == [0, 2, 2, 2, 2]
+    assert rows[1]["selected_c0"] == 3

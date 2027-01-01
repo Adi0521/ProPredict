@@ -200,15 +200,62 @@ def protection_trials(summary, table, assignment):
         yield row
 
 
+def sensitivity(table, scores):
+    """Keep all other release groups intact. Vary only full-release paths inside c0."""
+    nodes = table.node.to_numpy()
+    is_c0 = table.ligand_50.eq("c0")
+    if not is_c0.any():
+        raise ValueError("expected the pinned c0 component")
+    # Neighbors include score nodes outside the review roster.
+    neighbors = scores[nodes, :] >= 50
+    near = (neighbors @ neighbors.T).toarray()
+    for cut in (50, 55, 60, 65, 70):
+        _, components = connected_components(scores >= cut, directed=False)
+        labels = table.ligand_50.copy()
+        labels.loc[is_c0] = ["c0." + str(i) for i in components[nodes[is_c0]]]
+        restricted = table.assign(protected=labels)
+        sizes = labels.value_counts()
+        assignment = solve(
+            restricted, "observed", 20, exclusive_field="protected", exclusive_labels=set(sizes[sizes > 1].index)
+        )
+        if assignment is None:
+            raise ValueError("unexpected infeasible ownership trial")
+        checks = evaluate(table, assignment, "observed", 20)
+        pools = table.index.map(assignment).to_numpy()
+        if restricted.assign(pool=pools).groupby("protected").pool.nunique().gt(1).any():
+            raise ValueError("protected component split between pools")
+        selected = is_c0.to_numpy() & pd.notna(pools)
+        a, b = np.triu_indices(len(table), k=1)
+        cross = selected[a] & selected[b] & (pools[a] != pools[b])
+        if int(cross.sum()) != crossings(table, assignment).cross_pairs.sum():
+            raise ValueError("unexpected crossing outside c0")
+        counts = table.assign(split=pools).loc[is_c0, "split"].value_counts()
+        yield dict(
+            c0_cutoff=cut,
+            selected_c0=int(selected.sum()),
+            **{pool: int(counts.get(pool, 0)) for pool in TARGETS},
+            cross_pairs=int(cross.sum()),
+            two_step_pairs=int(near[a[cross], b[cross]].sum()),
+            max_later_c0_pct=round(100 * max(counts.get(k, 0) / n for k, n in TARGETS.items() if k != "pilot"), 3),
+            pilot_standard_or_tag=checks["pilot_standard_or_tag"],
+            release_crossings=checks["ligand_50_conflicts"],
+            joint_conflicts=checks["current_conflicts"],
+            assignment_sha256=checks["assignment_sha256"],
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--paths", action="store_true")
     mode.add_argument("--protect", action="store_true")
+    mode.add_argument("--sensitivity", action="store_true")
     args = parser.parse_args()
     data = replay(args.root)
-    if args.protect:
+    if args.sensitivity:
+        report = pd.DataFrame(sensitivity(data[1], data[3]))
+    elif args.protect:
         report = pd.DataFrame(protection_trials(*data[:3]))
     else:
         report = path_report(args.root, *data) if args.paths else data[0]

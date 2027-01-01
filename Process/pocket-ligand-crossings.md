@@ -140,3 +140,73 @@ cmp protect.csv Process/pocket-ligand-protection.csv
 
 The targeted suite passed 669 tests with three integration tests deselected.
 The overlapping Boltz run passed 24 with two skipped. Ruff passed.
+
+## Step 4 · Test stronger paths inside c0
+
+The [sensitivity table](pocket-ligand-sensitivity.csv) keeps all other
+ligand 50 labels within a single pool. Only within c0, require each
+full-release component at the indicated score cutoff to stay in one
+pool. Raising this cutoff protects fewer paths. The observed-link
+rule still keeps every recorded edge at 50 or higher between reviewed
+nodes, including bridges through non-primary records. All target sizes
+and the 20% observed-group caps remain in force. The objective maximizes
+standard or tag-only pilot slots. The shares and pair counts below
+describe one optimum each. They are not lower bounds.
+
+| Cutoff within c0 | Simpler pilot slots | Largest c0 share of a later pool | Cross-pool c0 record pairs | Two-step pairs at 50 |
+|---|---:|---:|---:|---:|
+| 50 | 7 | 95.0% | 0 | 0 |
+| 55 | 9 | 95.0% | 1,295 | 0 |
+| 60 | 11 | 38.3% | 1,906 | 9 |
+| 65 | 11 | 35.0% | 2,789 | 6 |
+| 70 | 12 | 45.0% | 2,778 | 11 |
+
+A two-step pair has a common neighbor at 50 or above on both edges
+in the full release, even if the neighbor is absent from the review.
+This table counts record pairs, including repeats. Step 2 counted
+distinct score nodes in the original assignment. These rows are new
+allocations. The same direct-score and group protections apply throughout.
+
+### Decision
+
+Keep the existing split policy and hold off on enrollment. Retain c2
+and c296 together within their respective groups in future feasibility
+tests. That is inexpensive in this trial. Do not use a single threshold
+increase to declare c0 safe. Some of its paths are long, while others
+connect through only one intermediate node. A useful independent review
+would examine those shortest connections and the 39 original c0 node
+pairs still connected at 65. The [path ledger](pocket-ligand-paths.csv)
+identifies both. No biological series assignment was inferred.
+
+The 56.7% bound in Step 3 applies with **every** release ligand 50 label
+protected. It is not a bound for c0 alone. All alternatives still split
+the original joint component, and the underlying 613 rows still require
+reference adjudication. Selecting a different threshold after seeing the
+counts would require a separate justified protocol decision before any
+evaluation.
+
+```sh
+python -m benchmarks.pocket_ligand_crossings captures/pilot13 --sensitivity > sensitivity.csv
+cmp sensitivity.csv Process/pocket-ligand-sensitivity.csv
+```
+
+### Focused review and verification
+
+The [focused c0 ledger](pocket-ligand-c0-review.csv) contains 45 distinct
+node pairs across 18 component codes. Twelve pairs are two edges apart
+at 50, 39 remain connected at 65 and six satisfy both conditions. This
+is a review priority list for the original example only.
+
+```python
+import pandas as pd
+
+paths = pd.read_csv("Process/pocket-ligand-paths.csv")
+focus = paths.loc[paths.cluster.eq("c0") & (paths.steps.eq(2) | paths.connected_65)]
+focus.sort_values(["steps", "node_path"]).to_csv(
+    "Process/pocket-ligand-c0-review.csv", index=False, float_format="%.6f"
+)
+```
+
+The four computed tables reproduced byte for byte. The final regression
+suite passed 670 tests with three integration tests deselected. The
+overlapping Boltz run passed 24 with two skipped. Ruff passed.
