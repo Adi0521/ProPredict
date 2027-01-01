@@ -47,3 +47,40 @@ Reproduce with the [pinned archive](pocket-source-audit.md) and bench dependenci
 python -m benchmarks.component_review captures/pilot13/posebusters.zip > component-review.csv
 cmp component-review.csv Process/pocket-component-review.csv
 ```
+
+## Step 2 · Distinguish author numbering from missing residues
+
+December 31, 2026. The [position review](pocket-reference-positions.csv)
+covers every primary-review record flagged for a numbering break or insertion
+under the [revised policy](pocket-review-policy.md). All 24 have a continuous
+observed span in the deposited polymer scheme. Of these, 14 show both flags,
+nine only a numbering break and one only insertions. The 6,195 observed
+residues include 198 insertion codes. Nineteen records still lack terminal
+positions and need construct review.
+
+The [mapping check](../benchmarks/reference_positions.py) compares the
+deposited chain, residue name, PDB residue number and insertion code at
+each declared label position with the atom records. Each author key must
+identify a single position. No sorting, renumbering or filling gaps is
+allowed. Internal missing positions, zero-only positions, multiple models,
+reordered residues and inconsistent identifiers all block the map.
+
+For a curated protein file, `parse_mapped_reference` in the
+[reader](../benchmarks/pocket_receptor.py) requires the corresponding
+pinned mmCIF dictionary and an independently supplied sequence. It checks
+every observed residue in order and retains the original residue IDs.
+The caller must still verify deposit provenance, coordinate correspondence
+and construct boundaries. The ordinary scoring and candidate paths are
+unchanged.
+
+The processed Astex 1XOZ file matches the entire deposited order. Its metal
+connections still require [component review](pocket-component-roles.csv).
+The other 23 records have no separate processed receptor in this audit.
+The result resolves the numbering question only. No record was enrolled.
+
+Reproduce using the [existing local sources](pocket-review-policy.md).
+
+```sh
+python -m benchmarks.reference_positions captures/pilot13 > positions.csv
+cmp positions.csv Process/pocket-reference-positions.csv
+```

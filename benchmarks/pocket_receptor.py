@@ -94,7 +94,24 @@ def parse_receptor(data: bytes, *, candidate: bool, chain_id: str, sequence: str
     return _build_receptor(model, residues, hetero, chain_id, sequence)
 
 
-def _validated_structure(data: bytes, *, candidate: bool, chain_id: str, sequence: str):
+def parse_mapped_reference(data: bytes, *, deposit: dict, chain_id: str, sequence: str) -> Receptor:
+    """Read a curated reference using the corresponding pinned deposit for numbering only.
+
+    The caller must establish provenance and supply the independently curated sequence.
+    No alternate, occupancy, component, or coordinate check is relaxed.
+    """
+    from benchmarks.reference_positions import position_map
+
+    positions = position_map(deposit)
+    model, residues, extras = _validated_structure(
+        data, candidate=False, chain_id=chain_id, sequence=sequence, positions=positions
+    )
+    if extras:
+        raise ValueError("Reference must contain protein only")
+    return _build_receptor(model, residues, (), chain_id, sequence, positions=positions)
+
+
+def _validated_structure(data: bytes, *, candidate: bool, chain_id: str, sequence: str, positions=None):
     """Validate all atoms, including components that an offline review might set aside."""
     if not isinstance(candidate, bool) or not isinstance(chain_id, str) or not chain_id:
         raise ValueError("candidate must be boolean and chain_id must be nonempty")
@@ -115,7 +132,7 @@ def _validated_structure(data: bytes, *, candidate: bool, chain_id: str, sequenc
             hetero.append(residue)
         elif not is_aa(residue, standard=True):
             raise ValueError("Unsupported polymer residue")
-        elif residue.id[2] != " ":
+        elif residue.id[2] != " " and (candidate or positions is None):
             raise ValueError("Protein residue insertion codes are unsupported")
         if residue.is_disordered() == 2:
             raise ValueError("Ambiguous residue")
@@ -129,8 +146,14 @@ def _validated_structure(data: bytes, *, candidate: bool, chain_id: str, sequenc
     return model, residues, hetero
 
 
-def _build_receptor(model, residues, ligand_residues, chain_id: str, sequence: str) -> Receptor:
-    numbers = [residue.id[1] for residue in residues]
+def _build_receptor(model, residues, ligand_residues, chain_id: str, sequence: str, *, positions=None) -> Receptor:
+    if positions is None:
+        numbers = [residue.id[1] for residue in residues]
+    else:
+        from benchmarks.reference_positions import check_order
+
+        check_order(residues, positions)
+        numbers = [p[0] for p in positions]
     if any(right != left + 1 for left, right in zip(numbers, numbers[1:], strict=False)):
         raise ValueError("protein residue numbering must be contiguous")
     observed = "".join(seq1(residue.resname, custom_map={}) for residue in residues)
