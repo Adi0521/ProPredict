@@ -81,6 +81,23 @@ def screen(root, candidates, policy, metadata, workers, cache):
     return pd.DataFrame([r for r, _ in results]).sort_values("system_id"), sum(hit for _, hit in results)
 
 
+def summarize(ledger, evidence):
+    direct = ledger[ledger.route.eq("direct")]
+    keys = ["source", "source_id", "system_id"]
+    if evidence.system_id.duplicated().any() or set(direct[keys].itertuples(index=False, name=None)) != set(
+        evidence[keys].itertuples(index=False, name=None)
+    ):
+        raise ValueError("direct evidence does not match roster")
+    counts = ledger.groupby(["source", "route", "reason"]).size().reset_index(name="records")
+    counts["stage"] = "metadata"
+    tiers = evidence.groupby(["source", "source_tier"]).size().reset_index(name="records")
+    tiers["stage"] = "evidence"
+    tiers["reason"] = ""
+    return pd.concat([counts, tiers.rename(columns={"source_tier": "route"})], ignore_index=True)[
+        ["stage", "source", "route", "reason", "records"]
+    ]
+
+
 def run(root, output, policy, workers, cache):
     start = monotonic()
     metadata = provenance(root, policy)
@@ -89,7 +106,10 @@ def run(root, output, policy, workers, cache):
         raise ValueError("no direct records to review")
     print(f"{len(ledger)} inputs, {len(candidates)} direct matches", file=sys.stderr, flush=True)
     evidence, hits = screen(root, candidates, policy, metadata, workers, cache)
+    summary = summarize(ledger, evidence)
     output.mkdir(parents=True, exist_ok=True)
+    summary.to_csv(output / "summary.csv", index=False)
+    evidence[evidence.source.ne("plinder")].to_csv(output / "named.csv", index=False)
     ledger.sort_values(["source", "source_id"]).to_csv(output / "ledger.csv", index=False)
     evidence.to_csv(output / "evidence.csv", index=False)
     metadata["evidence_set"] = fingerprint(evidence.evidence_key.tolist())

@@ -108,3 +108,34 @@ The cache is an optimization for trusted local snapshots. Source files
 must stay fixed during a run. Use `--no-cache` to bypass reads and writes,
 `--output PATH` for an independent replay or `--policy FILE` to compare
 another validated configuration. Timing and hit counts go to stderr.
+
+## Step 5 · Rescreen and compare the controls
+
+Added 43 exact deposited versions and 43 corresponding release SDFs under
+`unified/`. The [summary](pocket-unified-summary.csv) covers all roster
+routes and direct source tiers. Count each stage separately. The [named
+evidence](pocket-unified-named.csv) lists all 79 exact named matches.
+The [provenance](pocket-unified-provenance.json) pins this run. The full
+ledger and evidence table are regenerated locally by the command above.
+
+| Direct source | Primary review | Sensitivity review | Unresolved |
+|---|---:|---:|---:|
+| PLINDER | 601 | 2,602 | 828 |
+| PoseBusters | 3 | 23 | 4 |
+| Astex Diverse | 4 | 5 | 1 |
+| FoldBench | 5 | 30 | 4 |
+| Total | 613 | 2,660 | 837 |
+
+Compare by unique system ID on source tier, blocking reasons, sensitivity
+reasons and review notes. The earlier 4,031 PLINDER rows including the
+[pinned replacements](plinder-pinned-revisions.csv), 27 FoldBench and
+nine Astex controls agree in all four fields. There is no corresponding
+like-for-like processed-file comparison for the new PoseBusters source
+screen. Of 837 unresolved cases, 24 lack the exact deposited revision.
+All 4,110 have an SDF. No current-version substitution was made.
+
+On this machine the first six-worker evidence run took 76.4 seconds.
+A one-worker replay took 8.8 seconds with 4,110 hits. The initial comparison
+found different CSV column order between newly evaluated and cached JSON.
+I fixed the column order and added a regression test. All row values had
+matched. These timings exclude acquisition and subsequent grouping.
