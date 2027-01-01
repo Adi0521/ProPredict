@@ -1,0 +1,4 @@
+cluster,primary,selected,unique_nodes,cross_pairs,pilot,development,calibration,evaluation,release_nodes,reviewed_nodes
+c0,307,88,78,2709,8,19,26,35,35636,1224
+c2,14,10,3,17,1,1,8,0,217,20
+c296,2,2,2,1,1,0,1,0,10,4

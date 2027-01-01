@@ -158,6 +158,7 @@ review. The pilot has no enrolled systems or assigned splits.
 2. [Grouping audit](pocket-group-audit.md) — how indirect links through other records connect 586 cases.
 3. [Diversity and split boundaries](pocket-dimensions.md) — why protein, pocket and ligand diversity can coexist within one group.
 4. [Partition trials](pocket-partition-trial.md) — what alternative grouping rules would change. These comparisons left the decision above in place.
+5. [Ligand crossings](pocket-ligand-crossings.md) — why three broader components span trial pools.
 
 <details>
 <summary>Grouping data · review queue, audit, coverage and partition trials</summary>
@@ -169,7 +170,7 @@ review. The pilot has no enrolled systems or assigned splits.
 | Grouping audit | [Labels](pocket-group-labels.csv) · [Pairs](pocket-group-pairs.csv) · [Rule comparisons](pocket-group-ablations.csv) · [Cutoffs](pocket-group-cutoffs.csv) · [Boundary cases](pocket-group-boundary.csv) |
 | Diversity | [Members](pocket-dimensions-members.csv) · [Coverage](pocket-dimensions-coverage.csv) · [Named comparisons](pocket-dimensions-named.csv) |
 | Split constraints | [Capacity](pocket-dimensions-capacity.csv) · [Outside cases](pocket-dimensions-outside.csv) · [Sparsity](pocket-sparsity.csv) · [Bridges](pocket-sparsity-bridges.csv) |
-| Alternatives | [Partition trial](pocket-partition-trial.csv) · [Similarity scores](pocket-partition-scores.csv) |
+| Alternatives | [Partition trial](pocket-partition-trial.csv) · [Similarity scores](pocket-partition-scores.csv) · [Crossing components](pocket-ligand-crossings.csv) |
 
 </details>
 
