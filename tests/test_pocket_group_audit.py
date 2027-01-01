@@ -70,3 +70,24 @@ def test_pair_counts_only_counts_unordered_pairs_in_focus():
         "indirect": 1,
         "disconnected": 0,
     }
+
+
+def test_ablation_keeps_primary_denominator_and_removes_bridge_endpoints():
+    from benchmarks.pocket_group_audit import ReviewGraph, ablations
+
+    graph = ReviewGraph(
+        rows={"a": {"ccd": "L"}, "bridge": {"ccd": "L", "sequence": "X"}, "b": {"sequence": "X"}, "c": {}, "d": {}},
+        direct={"a", "b", "c", "d"},
+        primary={"a", "b", "c"},
+        reviewed=[("b", "d")],
+        expansion=[("c", "d")],
+    )
+    results = {(r["scope"], r["variant"]): r for r in ablations(graph)}
+    assert results["full", "current"]["largest_primary"] == 3
+    assert results["full", "current"]["original_connected_pairs"] == 3
+    assert results["direct", "current"]["primary_groups"] == 2
+    assert results["primary", "current"]["original_parts"] == 3
+    assert results["primary", "current"]["explicit_edges"] == 0
+    assert results["full", "without_reviewed_pairs"]["largest_original_part"] == 2
+    assert results["full", "without_ccd"]["original_connected_pairs"] == 1
+    assert results["full", "without_ligand_links"]["primary_groups"] == 3

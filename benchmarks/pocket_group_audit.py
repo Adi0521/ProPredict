@@ -136,12 +136,61 @@ def direct_report(graph):
         )
 
 
+def summarize(labels, primary, focus):
+    counts = Counter(labels[k] for k in primary)
+    parts = Counter(labels[k] for k in focus)
+    return dict(
+        primary_groups=len(counts),
+        largest_primary=max(counts.values()),
+        original_parts=len(parts),
+        largest_original_part=max(parts.values()),
+        original_connected_pairs=sum(n * (n - 1) // 2 for n in parts.values()),
+    )
+
+
+def variations(graph):
+    """Delete recorded edges only. Never regenerate the original cross-group ledger."""
+    yield "current", BASELINE, graph.links
+    for field in BASELINE:
+        yield "without_" + field, tuple(f for f in BASELINE if f != field), graph.links
+    yield "without_reviewed_pairs", BASELINE, graph.expansion
+    yield "without_expansion_pairs", BASELINE, graph.reviewed
+    yield "without_all_pairs", BASELINE, []
+    yield "without_protein_representatives", ("entry", "ccd", "pocket_50", "ligand_70"), graph.links
+    yield "without_ligand_similarity", ("entry", "ccd", "sequence", "structure", "pocket_50"), []
+    yield "without_ligand_links", ("entry", "sequence", "structure", "pocket_50"), []
+    yield "without_pocket_and_ligand_similarity", ("entry", "ccd", "sequence", "structure"), []
+    yield "entry_and_protein", ("entry", "sequence", "structure"), []
+    yield "entry_and_ligand", ("entry", "ccd", "ligand_70"), graph.links
+    yield "entry_only", ("entry",), []
+    for field in BASELINE[1:]:
+        yield field + "_only", (field,), []
+
+
+def ablations(graph):
+    focus = largest(graph)
+    for name, ids in (("full", graph.rows.keys()), ("direct", graph.direct), ("primary", graph.primary)):
+        rows = {k: graph.rows[k] for k in ids}
+        for variant, fields, links in variations(graph):
+            retained = [(a, b) for a, b in links if a in rows and b in rows]
+            labels = partition(rows, fields, retained)
+            yield dict(
+                scope=name,
+                variant=variant,
+                records=len(rows),
+                explicit_edges=len(retained),
+                **summarize(labels, graph.primary, focus),
+            )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
+    reports = {"pairs": direct_report, "ablations": ablations}
+    parser.add_argument("--report", choices=reports, default="pairs")
     args = parser.parse_args()
     graph = frozen_graph(args.root)
-    pd.DataFrame(direct_report(graph)).to_csv(sys.stdout, index=False)
+    pd.DataFrame(reports[args.report](graph)).to_csv(sys.stdout, index=False)
 
 
 if __name__ == "__main__":

@@ -39,3 +39,47 @@ cmp pairs.csv Process/pocket-group-pairs.csv
 
 Five synthetic tests check namespaces, missing labels, overlapping evidence,
 unknown endpoints, component names and paths through non-primary rows.
+
+## Step 2 · Separate the effects of rules and intermediate records
+
+The [rule comparison](pocket-group-ablations.csv) deletes links from the
+frozen graph. It never recomputes the selection of explicit pairs after
+a deletion. This isolates the contribution of recorded edges. A fresh
+curation under another policy could select different pairs. In every
+row, count only groups containing at least one of the same 613 primary
+reviews. Also follow the original 586 to see exactly how they fragment.
+
+| Comparison | Groups with primary reviews | Largest primary count |
+|---|---:|---:|
+| Current rules and all 4,284 records | 25 | 586 |
+| Omit 174 historical-only records | 25 | 586 |
+| Keep only the 613 primary records as graph vertices | 56 | 460 |
+| Omit pocket 50 | 78 | 447 |
+| Omit ligand 70 | 35 | 544 |
+| Omit all explicit pairs | 38 | 564 |
+| Omit ligand similarity and explicit pairs, keep identical codes | 50 | 520 |
+| Keep accession, protein and pocket links | 108 | 103 |
+| Keep accession, identical codes, ligand 70 and explicit pairs | 307 | 146 |
+| Keep accession and protein representatives | 286 | 35 |
+
+The single largest effect among individual fields comes from pocket 50.
+The bigger effect comes from combining dimensions. Neither the protein
+and pocket graph nor the ligand graph has a group remotely as large as
+their union. Even without the 289 explicit ligand pairs, 564 reviews
+stay together. Dropping the 174 historical-only records leaves the
+current primary partition intact. Dropping all non-primary records breaks
+the original group into 32 pieces, but one still contains 460 reviews.
+This last comparison still uses release labels built on a larger population.
+
+An unchanged total after removing one field can reflect redundant evidence.
+For example, removing identical ligand codes alone leaves the largest group
+at 586. Removing those codes after removing ligand similarity and explicit
+pairs takes it from 520 to 103. The effects cannot be added together.
+
+```sh
+python -m benchmarks.pocket_group_audit captures/pilot13 --report ablations > ablations.csv
+cmp ablations.csv Process/pocket-group-ablations.csv
+```
+
+Six focused tests passed, including a synthetic graph where two different
+intermediate rows disappear in successive scope restrictions.
