@@ -80,3 +80,34 @@ def test_reference_set_is_explicit_and_does_not_include_itself():
     for invalid in ([], ["missing"]):
         with pytest.raises(ValueError):
             relative_overlap(table, invalid)
+
+
+def test_matching_avoids_greedy_trap_and_counts_repeated_pairs_once():
+    from benchmarks.pocket_dimensions import distinct_capacity
+
+    rows = pd.DataFrame([("a", "x"), ("a", "y"), ("b", "x"), ("b", "x")], columns=["receptor", "ligand"])
+    assert distinct_capacity(rows) == distinct_capacity(rows.iloc[::-1]) == 2
+    assert distinct_capacity(rows.iloc[:0]) == 0
+    with pytest.raises(ValueError):
+        distinct_capacity(rows.assign(ligand=""))
+
+
+def test_reserving_a_joint_group_costs_all_its_primary_rows():
+    from benchmarks.pocket_dimensions import feasibility
+
+    rows = pd.DataFrame(
+        [
+            ("a", "x", "1", "standard"),
+            ("b", "y", "1", "standard"),
+            ("a", "y", "1", "construct"),
+            ("c", "z", "2", "tag_only"),
+            ("d", "w", "3", "component"),
+        ],
+        columns=["receptor", "ligand", "joint", "priority"],
+    )
+    cases = {(r["scope"], r["review"]): r for r in feasibility(rows, 2)}
+    assert cases["all", "standard"]["distinct_receptor_and_ligand"] == 2
+    assert cases["all", "standard"]["max_remaining_if_one_per_joint"] == ""
+    assert cases["all", "standard_or_tag"]["max_remaining_if_one_per_joint"] == 1
+    assert cases["all", "all_primary"]["max_remaining_if_one_per_joint"] == 3
+    assert cases["outside_largest", "standard"]["systems"] == 0

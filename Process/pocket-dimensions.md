@@ -58,3 +58,48 @@ do
   cmp "$report.csv" "Process/pocket-dimensions-$report.csv"
 done
 ```
+
+## Step 2 · Quantify the pilot and later split constraints
+
+The [capacity report](pocket-dimensions-capacity.csv) treats each system
+as a link from its receptor group to its ligand group. Maximum bipartite
+matching counts how many systems could be picked without repeating a
+group on either side. It computes a bound only. No reference was
+adjudicated or selected. All groups come from the full graph. We also
+count the distinct joint groups, which preserve links through intermediate
+records even when those records are absent from a proposed panel.
+
+| Review pool | Systems | Maximum with no reused endpoint | Joint groups |
+|---|---:|---:|---:|
+| Standard | 29 | 15 | 4 |
+| Standard and tag-only | 45 | 20 | 5 |
+| All primary reviews | 613 | 85 | 25 |
+| Outside the largest joint group | 27 | 24 | 24 |
+| Standard and tag-only outside that group | 4 | 4 | 4 |
+
+**The proposed development, calibration and locked sample sizes cannot
+all be reached under the current grouping rule with this roster.** Only
+one split could use any of the 586 cases in the largest group. The two
+smallest later splits together need 120 systems. At most 27 primary
+reviews remain outside that group, even before assigning a pilot or
+checking reference quality. Separate diversity reports expose which
+dimensions vary within a split. They do not solve this capacity constraint.
+
+Using even one case from the largest group in the pilot would reserve
+that whole group for the pilot. Conversely, there are 21 singleton groups
+and three two-member groups outside it. Using 20 singletons would leave
+593 reviews but only five joint groups, four of them covering just seven
+systems. The CSV reports this best-case remaining row count by subtracting
+the sizes of the smallest available groups. A blank indicates too few
+groups for one representative per pilot system. The [manifest](../benchmarks/pilot_manifest_v1.json)
+requires 20 eligible pilot systems. One per group is a preference where
+practical. All members of a joint group must stay together across splits.
+
+```sh
+python -m benchmarks.pocket_dimensions captures/pilot13 --report capacity > capacity.csv
+cmp capacity.csv Process/pocket-dimensions-capacity.csv
+```
+
+All 17 dimension and graph tests passed. The capacity tests include a
+case where greedy selection would undercount the maximum and a case
+where reserving one system consumes a larger group.
