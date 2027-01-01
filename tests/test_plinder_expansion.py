@@ -117,3 +117,49 @@ def test_extracts_only_the_requested_identity_and_rejects_conflicts(tmp_path):
     with pytest.raises(ValueError, match="conflicting"):
         expansion.extract_ligands(selected, tmp_path)
     assert path.read_bytes() == b"paired"
+
+
+def test_review_and_followup_cover_the_whole_expansion():
+    def read(name):
+        return pd.read_csv(expansion.AUDIT_DIR / name, keep_default_na=False).set_index(
+            "system_id", verify_integrity=True
+        )
+
+    old = read("plinder-review.csv")
+    source = read("plinder-expansion-review.csv")
+    checks = read("plinder-expansion-checks.csv")
+    assert len(source) == 2156 and source.entry_pdb_id.nunique() == 1940
+    assert not set(source.entry_pdb_id) & set(old.entry_pdb_id)
+    assert source.source_tier.value_counts().to_dict() == {
+        "primary_review": 386,
+        "sensitivity_review": 1292,
+        "unresolved": 478,
+    }
+    assert source.source_tier.eq("unresolved").equals(source.blocking_reasons.ne(""))
+    assert source.blocking_reasons.eq("missing_revision").sum() == 10
+    primary = source[source.source_tier.eq("primary_review")]
+    pd.testing.assert_series_equal(checks.review_notes, primary.review_notes)
+    assert checks.terminal_route.eq("complete").equals(checks.observed.eq(primary.chain_length))
+    assert checks.component_route.eq("component_hold").equals(checks.component_error.ne(""))
+    standard = checks.component_route.eq("standard_review")
+    assert (standard & checks.review_notes.eq("")).sum() == 17
+    assert (
+        standard & checks.review_notes.eq("terminal_missing") & checks.terminal_route.eq("tag_only_review")
+    ).sum() == 5
+
+
+def test_component_error_does_not_hide_an_independent_mapping_hold(tmp_path, monkeypatch):
+    from benchmarks import plinder_expansion_checks as audit
+
+    row = dict(entry_pdb_id="1abc", system_id="1abc__1__1.A__1.B", major=1, minor=2, review_notes="extra_hetero")
+    monkeypatch.setattr(audit, "_deposit", lambda *args: {})
+
+    def ambiguous(*args):
+        raise ValueError("ambiguous")
+
+    monkeypatch.setattr(audit, "component_record", ambiguous)
+    monkeypatch.setattr(audit, "position_map", ambiguous)
+    result = audit.check_record((row, None), tmp_path)
+    assert result["component_route"] == "component_hold"
+    assert result["terminal_route"] == "mapping_hold"
+    assert result["component_error"] == result["mapping_error"] == "ambiguous"

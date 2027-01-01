@@ -102,10 +102,8 @@ def role_route(target_cofactor: bool, evidence: list[set[str]]) -> str:
     return "additive_review" if evidence else "standard_review"
 
 
-def review(root: Path):
-    records = list(_primary())
-    entries = sorted({key[:4].lower() for _, key, *_ in records})
-    annotations = pd.read_parquet(
+def read_annotations(root: Path, entries):
+    return pd.read_parquet(
         root / "sources" / "annotation_table.parquet",
         columns=[
             "system_id",
@@ -119,51 +117,59 @@ def review(root: Path):
         ],
         filters=[("entry_pdb_id", "in", entries)],
     )
+
+
+def component_record(source, key, notes, cif, annotations):
+    entry = key[:4].lower()
+    rows = annotations[annotations.entry_pdb_id == entry]
+    historical = source == "historical"
+    target = rows[rows.ligand_ccd_code == key[5:]] if historical else rows[rows.system_id == key]
+    if len(target) != 1 or target.ligand_is_cofactor.isna().any():
+        raise ValueError(f"ambiguous target annotation for {key}")
+    t = target.iloc[0]
+    (protein,) = set(cif["_pdbx_poly_seq_scheme.asym_id"])
+    ligand = t.ligand_asym_id
+    members = _assembly(cif, t.system_biounit_id, protein, ligand)
+    pairs = zip(cif["_atom_site.label_asym_id"], cif["_atom_site.label_comp_id"], strict=True)
+    if {code for label, code in pairs if label == ligand} != {t.ligand_ccd_code}:
+        raise ValueError(f"target mismatch for {key}")
+    extras = companion_evidence(cif, members, protein, ligand)
+    if bool(extras) != ("extra_hetero" in notes.split("|")):
+        raise ValueError(f"component inventory changed for {key}")
+    companions = rows[
+        (rows.system_biounit_id == t.system_biounit_id)
+        & (rows.ligand_instance == t.ligand_instance)
+        & rows.ligand_is_proper.eq(True)
+    ]
+    other_targets = set(zip(companions.ligand_asym_id, companions.ligand_ccd_code, strict=True))
+    evidence = []
+    roles = []
+    for label, (code, links) in extras.items():
+        flags = [*links]
+        if (label, code) in other_targets:
+            flags.append("other_target")
+        if _growth_mentions(cif, code):
+            flags.append("growth_name")
+        roles.append(set(flags))
+        evidence.append(f"{label}:{code}:{'+'.join(flags) or 'unknown'}")
+    return dict(
+        source=source,
+        record_id=key,
+        target_ccd=t.ligand_ccd_code,
+        target_cofactor=bool(t.ligand_is_cofactor),
+        companions="|".join(evidence),
+        review_route=role_route(bool(t.ligand_is_cofactor), roles),
+    )
+
+
+def review(root: Path):
+    records = list(_primary())
+    entries = sorted({key[:4].lower() for _, key, *_ in records})
+    annotations = read_annotations(root, entries)
     output = []
     for source, key, name, major, minor, digest, notes in records:
-        entry = key[:4].lower()
-        rows = annotations[annotations.entry_pdb_id == entry]
-        historical = source == "historical"
-        target = rows[rows.ligand_ccd_code == key[5:]] if historical else rows[rows.system_id == key]
-        if len(target) != 1 or target.ligand_is_cofactor.isna().any():
-            raise ValueError(f"ambiguous target annotation for {key}")
-        t = target.iloc[0]
-        cif = _deposit(root, source, entry, name, major, minor, digest)
-        (protein,) = set(cif["_pdbx_poly_seq_scheme.asym_id"])
-        ligand = t.ligand_asym_id
-        members = _assembly(cif, t.system_biounit_id, protein, ligand)
-        pairs = zip(cif["_atom_site.label_asym_id"], cif["_atom_site.label_comp_id"], strict=True)
-        if {code for label, code in pairs if label == ligand} != {t.ligand_ccd_code}:
-            raise ValueError(f"target mismatch for {key}")
-        extras = companion_evidence(cif, members, protein, ligand)
-        if bool(extras) != ("extra_hetero" in notes.split("|")):
-            raise ValueError(f"component inventory changed for {key}")
-        companions = rows[
-            (rows.system_biounit_id == t.system_biounit_id)
-            & (rows.ligand_instance == t.ligand_instance)
-            & rows.ligand_is_proper.eq(True)
-        ]
-        other_targets = set(zip(companions.ligand_asym_id, companions.ligand_ccd_code, strict=True))
-        evidence = []
-        roles = []
-        for label, (code, links) in extras.items():
-            flags = [*links]
-            if (label, code) in other_targets:
-                flags.append("other_target")
-            if _growth_mentions(cif, code):
-                flags.append("growth_name")
-            roles.append(set(flags))
-            evidence.append(f"{label}:{code}:{'+'.join(flags) or 'unknown'}")
-        output.append(
-            dict(
-                source=source,
-                record_id=key,
-                target_ccd=t.ligand_ccd_code,
-                target_cofactor=bool(t.ligand_is_cofactor),
-                companions="|".join(evidence),
-                review_route=role_route(bool(t.ligand_is_cofactor), roles),
-            )
-        )
+        cif = _deposit(root, source, key[:4].lower(), name, major, minor, digest)
+        output.append(component_record(source, key, notes, cif, annotations))
     frame = pd.DataFrame(output)
     if frame.record_id.duplicated().any():
         raise ValueError("duplicate primary review")
