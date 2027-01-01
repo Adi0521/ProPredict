@@ -4,10 +4,12 @@ import argparse
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
-from scipy.sparse.csgraph import connected_components
+import pyarrow.parquet as pq
+from scipy.sparse.csgraph import breadth_first_order, connected_components
 
-from benchmarks.ligand_link_audit import _check_partition, load_nodes, load_scores
+from benchmarks.ligand_link_audit import SCORES, _check_partition, load_nodes, load_scores
 from benchmarks.ligand_series import ROOT
 from benchmarks.pocket_partition_trial import TARGETS, evaluate, observed_links, solve, trial_pool
 from benchmarks.pocket_sparsity import load
@@ -76,12 +78,87 @@ def replay(root):
     return summary, table, assignment, scores, set(nodes.values())
 
 
+def direct_scores(path, selected, size):
+    """Read only recorded scores for the selected nodes, including those below 50."""
+    wanted = np.zeros(size, dtype=bool)
+    wanted[list(selected)] = True
+    result = {}
+    for batch in pq.ParquetFile(path).iter_batches(262144, columns=SCORES):
+        a, b, s = (col.to_numpy() for col in batch.columns)
+        keep = wanted[a] & wanted[b] & (a != b)
+        for i, j, value in zip(a[keep], b[keep], s[keep], strict=True):
+            if (i, j) in result or not 0 <= value <= 100:
+                raise ValueError("invalid direct score")
+            result[i, j] = float(value)
+    if any(result.get((j, i)) != value for (i, j), value in result.items()):
+        raise ValueError("asymmetric direct score")
+    return result
+
+
+def path_records(table, assignment, scores, reviewed, raw):
+    """Trace one shortest >=50 path per cross-pool score-node pair."""
+    selected = table.loc[sorted(assignment)].copy()
+    selected["split"] = selected.index.map(assignment)
+    selected["records"] = selected.groupby("node").node.transform("size")
+    selected["codes"] = selected.groupby("node").ligand_ccd_code.transform(lambda s: "|".join(sorted(set(s))))
+    selected = selected.drop_duplicates("node").sort_values("node")
+    levels = {cut: connected_components(scores >= cut, directed=False)[1] for cut in (55, 60, 65, 70)}
+    scores.sort_indices()
+    for cluster, subset in selected.groupby("ligand_50"):
+        if subset.split.nunique() < 2:
+            continue
+        nodes = list(subset.itertuples())
+        for pos, left in enumerate(nodes):
+            candidates = [right for right in nodes[pos + 1 :] if left.split != right.split]
+            if not candidates:
+                continue
+            a = left.node
+            _, parents = breadth_first_order(scores, a, directed=True)
+            for right in candidates:
+                b = right.node
+                route = [b]
+                while route[-1] != a:
+                    parent = int(parents[route[-1]])
+                    if parent < 0:
+                        raise ValueError("disconnected release label")
+                    route.append(parent)
+                route.reverse()
+                outside = [n for n in route if n not in reviewed]
+                if not outside or len(route) < 3 or raw.get((a, b), 0) >= 50:
+                    raise ValueError("unexpected reviewed connection between pools")
+                yield dict(
+                    cluster=cluster,
+                    pool_a=left.split,
+                    pool_b=right.split,
+                    ccd_a=left.codes,
+                    ccd_b=right.codes,
+                    row_pairs=left.records * right.records,
+                    direct_score=raw.get((a, b)),
+                    steps=len(route) - 1,
+                    node_path="|".join(map(str, route)),
+                    outside_nodes="|".join(map(str, outside)),
+                    edge_scores="|".join(f"{scores[i, j]:.4f}" for i, j in zip(route[:-1], route[1:], strict=True)),
+                    **{f"connected_{cut}": labels[a] == labels[b] for cut, labels in levels.items()},
+                )
+
+
+def path_report(root, summary, table, assignment, scores, reviewed):
+    nodes = set(table.loc[sorted(assignment), "node"])
+    raw = direct_scores(root / "sources" / "retained.parquet", nodes, scores.shape[0])
+    paths = pd.DataFrame(path_records(table, assignment, scores, reviewed, raw))
+    if paths.groupby("cluster").row_pairs.sum().to_dict() != summary.set_index("cluster").cross_pairs.to_dict():
+        raise ValueError("cross-pool count mismatch")
+    return paths
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
+    parser.add_argument("--paths", action="store_true")
     args = parser.parse_args()
-    summary, *_ = replay(args.root)
-    summary.to_csv(sys.stdout, index=False)
+    data = replay(args.root)
+    report = path_report(args.root, *data) if args.paths else data[0]
+    report.to_csv(sys.stdout, index=False, float_format="%.6f")
 
 
 if __name__ == "__main__":
