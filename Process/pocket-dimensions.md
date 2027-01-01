@@ -131,3 +131,39 @@ The checked-in empty draft reported `empty_plan` with zero systems.
 All 34 focused manifest, feasibility and split tests passed. A synthetic
 pair with separate declared labels and a missing intermediate record
 was rejected across splits and when counted twice in one split.
+
+## Step 4 · Decision for reference review
+
+**Preserve the current joint components for split protection. Report
+protein, pocket and ligand coverage separately.** This follows the study
+plan and addresses the misleading impression that a single connected
+component has little internal diversity. It does not authorize a cutoff
+change or treating the 85 potential matches as independent samples.
+The [254 affected pairs](pocket-group-boundary.csv) remain unresolved
+if a different grouping rule is proposed.
+
+For pilot feasibility, first review the [27 cases outside the largest
+component](pocket-dimensions-outside.csv). This is a proposed order of
+work to conserve options. No group has been assigned or excluded. The
+original 613-row queue stays intact. The report preserves the existing
+order, including three alternatives after the first 24 group representatives.
+Start with 2PQD, 2QEH and 6EDG for standard checks, then 3O7J for the
+additional tag-boundary check. Each still needs independent evidence.
+
+Only seven of the 24 groups have any record without an aligned-terminus
+hold. Even if all seven yield an eligible reference, reaching 20 distinct
+joint groups from this pool requires clearing at least 13 more groups
+under the [construct policy](pocket-review-policy.md#december-31-amendment--assembly-and-construct-boundaries).
+Prioritize the evidence needed to resolve those holds before committing
+compute. If too few qualify, revisit the candidate pool or the pilot
+design with a dated amendment. Do not silently trim constructs, assign
+the largest component, or lower the overlap threshold to reach a quota.
+
+```sh
+python -m benchmarks.pocket_dimensions captures/pilot13 --report outside > outside.csv
+cmp outside.csv Process/pocket-dimensions-outside.csv
+```
+
+All five CSVs reproduced byte for byte. The offline regression suite
+passed 645 tests with three integration tests deselected. The overlapping
+Boltz run passed 24 with two skipped. Ruff lint and format checks passed.

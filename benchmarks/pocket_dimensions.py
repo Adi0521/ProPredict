@@ -54,7 +54,7 @@ def primary_table(graph, groups):
 
 def coverage(table):
     standard = table.priority.eq("standard")
-    largest = table.joint.value_counts().index[0]
+    largest = table.groupby("joint").size().idxmax()
     for name, subset in (
         ("primary", table),
         ("standard", table[standard]),
@@ -121,10 +121,24 @@ def feasibility(table, target):
             )
 
 
+def outside_review(table):
+    """Keep the existing review order while deferring the largest joint component."""
+    largest = table.groupby("joint").size().idxmax()
+    queue = pd.read_csv(ROOT / "pocket-unified-queue.csv", keep_default_na=False).set_index(
+        "system_id", verify_integrity=True
+    )
+    if not queue.review_group.sort_index().equals(table.joint.sort_index()):
+        raise ValueError("review queue does not match joint labels")
+    remaining = queue[queue.review_group.ne(largest)].sort_values("order").copy()
+    remaining = remaining.rename(columns={"order": "original_order"})
+    remaining.insert(0, "review_order", range(1, len(remaining) + 1))
+    return remaining.reset_index().set_index("review_order")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    parser.add_argument("--report", choices=("coverage", "members", "named", "capacity"), default="coverage")
+    parser.add_argument("--report", choices=("coverage", "members", "named", "capacity", "outside"), default="coverage")
     args = parser.parse_args()
     graph = frozen_graph(args.root)
     groups = dimensions(graph)
@@ -134,6 +148,8 @@ def main():
     elif args.report == "capacity":
         manifest = PilotManifest.model_validate_json(Path(__file__).with_name("pilot_manifest_v1.json").read_bytes())
         pd.DataFrame(feasibility(table, manifest.target_system_count)).to_csv(sys.stdout, index=False)
+    elif args.report == "outside":
+        outside_review(table).to_csv(sys.stdout)
     elif args.report == "named":
         relative_overlap(table, table.index[table.source.eq("plinder")]).to_csv(sys.stdout)
     else:

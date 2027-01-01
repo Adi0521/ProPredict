@@ -175,3 +175,17 @@ This decision sets the order of source review. The tiered eligibility policy
 remains a draft, the roster is empty and prediction generation stays on hold.
 No endpoint, compute budget or split changed. No development, calibration or
 locked outcomes informed the decision.
+
+## December 31, 2026 · Grouping and feasibility decision
+
+[Separate overlap reports](pocket-dimensions.md) show substantial protein
+and ligand diversity within the largest joint component. Keep joint
+components together across partitions. Use the new [offline split check](pocket-dimensions.md#step-3--check-proposed-assignments-against-the-entire-graph)
+on the combined proposed manifest to catch omitted bridges. Report novelty
+only relative to a named comparison set. Training overlap remains unknown.
+
+The current 613 primary reviews cannot supply the proposed 60/60/120
+partitions under this rule. Only 27 lie outside the 586-member component.
+[Review those cases first](pocket-dimensions-outside.csv) to preserve
+options for the pilot. This is a feasibility finding. No enrollment,
+threshold adjustment, split assignment or compute launch was made.

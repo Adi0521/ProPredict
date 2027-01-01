@@ -111,3 +111,18 @@ def test_reserving_a_joint_group_costs_all_its_primary_rows():
     assert cases["all", "standard_or_tag"]["max_remaining_if_one_per_joint"] == 1
     assert cases["all", "all_primary"]["max_remaining_if_one_per_joint"] == 3
     assert cases["outside_largest", "standard"]["systems"] == 0
+
+
+def test_outside_review_keeps_alternatives_and_preserves_source_order(tmp_path, monkeypatch):
+    from benchmarks import pocket_dimensions as audit
+
+    monkeypatch.setattr(audit, "ROOT", tmp_path)
+    path = tmp_path / "pocket-unified-queue.csv"
+    path.write_text("system_id,review_group,order\na,1a,1\nb,1a,2\nc,1a,4\nd,2b,5\ne,2b,3\n")
+    table = pd.DataFrame({"joint": ["1a", "1a", "1a", "2b", "2b"]}, index=list("abcde"))
+    remaining = audit.outside_review(table)
+    assert remaining.system_id.tolist() == ["e", "d"]
+    assert remaining.original_order.tolist() == [3, 5]
+    assert remaining.index.tolist() == [1, 2]
+    with pytest.raises(ValueError):
+        audit.outside_review(table.iloc[:-1])
