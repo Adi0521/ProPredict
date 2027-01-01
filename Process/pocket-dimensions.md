@@ -103,3 +103,31 @@ cmp capacity.csv Process/pocket-dimensions-capacity.csv
 All 17 dimension and graph tests passed. The capacity tests include a
 case where greedy selection would undercount the maximum and a case
 where reserving one system consumes a larger group.
+
+## Step 3 · Check proposed assignments against the entire graph
+
+The [manifest validator](../benchmarks/pilot_manifest.py) checks the
+declared labels. It cannot see omitted intermediate records. The new
+[offline split check](../benchmarks/pocket_split_check.py) also compares
+each assignment with its joint component on the complete frozen graph.
+It rejects splitting that component across partitions or counting it as
+multiple declared groups within a partition. Further justified merging
+is allowed. Include excluded rows in the checks. Check the combined
+manifest whenever a split is added or changed.
+
+```sh
+python -m benchmarks.pocket_split_check captures/pilot13
+python -m benchmarks.pocket_split_check captures/pilot13 --manifest plan.json --mapping ids.csv
+```
+
+For a proposed plan, provide a CSV with `system_id,review_system_id`
+mapping each runtime ID to one distinct direct source system. Omit it
+only when those IDs coincide. Unknown systems need a refreshed graph.
+The check relies on the curator's mapping. It cannot determine eligibility
+or validate identity from coordinates. This is a separate offline command
+and does not run automatically when loading a manifest.
+
+The checked-in empty draft reported `empty_plan` with zero systems.
+All 34 focused manifest, feasibility and split tests passed. A synthetic
+pair with separate declared labels and a missing intermediate record
+was rejected across splits and when counted twice in one split.
