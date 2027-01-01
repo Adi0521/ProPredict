@@ -14,10 +14,13 @@ Two things distinguish it from a thin wrapper around a folding model:
    apply a mutation, accept, escalate). With it off, a deterministic threshold loop makes the
    same decisions.
 
-> **Project status.** This is a research codebase under active development, not a production
-> service. Stages A–F of the original roadmap are complete; the mutation stack is complete
-> through single-site scoring and has a working combinatorial search that is **not yet wired
-> into the pipeline**. See [Known gaps](#known-gaps) for an honest list of what does not work.
+> **Project status.** ProPredict is under active research development and is unsuitable
+> for production use. Stages A–F of the original roadmap are complete.
+> The [Phase 2 write-ups](Process/README.md#4-combinatorial-search)
+> cover the experimental search tool and its validation. See [Known gaps](#known-gaps) for limitations.
+
+Browse the [process guide](Process/README.md) for implementation decisions, study results,
+and the [pocket pilot review](Process/README.md#8-grouping-and-split-feasibility).
 
 ---
 
@@ -108,7 +111,7 @@ Modal `modal.Dict`).
 | `orchestrator/mutation_search.py` | Fitness oracles + AdaLead-lite combinatorial search |
 | `modal_app.py` | Modal image definitions, GPU worker, real-binary tool smoke tests |
 | `benchmarks/` | CASP15 / ProteinGym / affinity harnesses + `BENCHMARKS.md` |
-| `Process/` | One write-up per completed task — what was done, why, decisions made |
+| [`Process/`](Process/README.md) | Chapter guide to task write-ups, research plans, decisions and supporting data |
 | `mutation-plans/`, `research_plan/` | Task plans written before implementation |
 
 ---
@@ -293,9 +296,8 @@ Two batched fitness oracles (higher = better, always):
 
 Searching over the additive oracle is vacuous — the optimum of a sum of independent per-site
 terms is just the best substitution at each site, no search required. So the search loop uses the
-`score_only` oracle; additive is for seeding and pre-filtering. A third tier (re-fold the top
-handful, score by pLDDT/clashes/affinity, capped by `MUTATION_SEARCH_MAX_REFOLDS`) is designed
-but not yet built.
+`score_only` oracle. The [refold validation write-up](Process/phase2-task-3-refold-funnel.md)
+explains the optional third tier and why affinity is recorded only as metadata.
 
 `adalead_search(...)` is a hand-rolled AdaLead-lite (no `flexs` dependency — it is unmaintained
 and pulls TensorFlow). Two deliberate, documented deviations from textbook AdaLead:
@@ -506,15 +508,11 @@ Two traps:
 
 An honest list of what is incomplete or wrong today.
 
-- **The HIV-PR affinity experiment is unblocked but not yet run.** Both original blockers are
-  fixed — the affinity key (above) and homodimer modelling (`context.protein_copies` ≥ 2 emits
-  Boltz's `id: [A,B]` form with ligand chains shifted past the protein chains). The remaining
-  step is refolding the standalone `benchmarks/benchmark_affinity_invariance.py` onto the fixed
-  `call_boltz` and running it on Modal — a separate task.
-- **The combinatorial mutation search is not wired into anything.** `adalead_search` and both
-  oracles are implemented and tested against in-memory oracles, but nothing outside `tests/`
-  imports `orchestrator.mutation_search`. Remaining: tier-3 re-fold funnel (P2-3), agent tool +
-  CLI (P2-4), validation write-up (P2-5) — see `mutation-plans/Process-plan-phase2.md`.
+- **Affinity predictions have limits.** The [Row A study](Process/rowA-affinity-invariance-result.md)
+  found little sensitivity to the measured differences in the tested panel.
+- **Combinatorial search remains experimental.** The [agent tool and CLI](Process/phase2-task-4-agent-tool-cli.md)
+  return a shortlist. The [synthetic comparison](Process/phase2-task-5-ablation.md) does
+  not establish experimental benefit. See the [research results](Process/README.md#5-research-results).
 - **RoseTTAFold2 and OpenFold are stubs** that raise; the flags exist so the ensemble code path is
   exercised.
 - **Chai-1 is unbuilt.** `context.constraints` is accepted by the schema and consumed by nothing.
@@ -524,7 +522,7 @@ An honest list of what is incomplete or wrong today.
 - **No full 88-target CASP15 run with MSA enabled yet** — the 0.871 TM figure is a 10-target
   subset and is not directly comparable to the 88-target baseline.
 - `ROADMAP.md` still lists the mutation workflow, simulation validation, and progress reporting as
-  remaining; all three have since landed (see `Process/`).
+  remaining; all three have since landed (see the [process guide](Process/README.md)).
 
 ---
 
@@ -535,11 +533,9 @@ load-bearing:
 
 - **Step by step.** One sub-task per pass; discuss the next before starting it.
 - **Discuss before acting.** Propose the plan, get sign-off, then write code.
-- **Document in `Process/`.** Every completed step gets a short write-up: what was done, why, what
-  was decided, sources cited. Plans go in `mutation-plans/` or `research_plan/` *before*
-  implementation. This is why the repo can explain its own history — the ProteinMPNN determinism
-  bug, the checkpoint decision, and the AdaLead deviations are recorded there rather than only in
-  commit messages.
+- **Document in [`Process/`](Process/README.md).** Link each new write-up from the relevant
+  chapter. Include what changed, why, decisions and sources. Plans go in `mutation-plans/`
+  or `research_plan/` *before* implementation.
 - **Pydantic v2** — `model_dump()`, never `.dict()`.
 - **Celery app** lives in `orchestrator/tasks.py`, not a separate `celery.py`.
 
