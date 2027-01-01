@@ -332,3 +332,18 @@ from the 223 primary-review records. Require a documented preparation
 decision and verification of unchanged pocket membership, measured atoms
 and alignment before reconsidering a tier. All other checks still apply.
 The current scoring profile and eligibility version remain unchanged.
+
+## December 31 amendment · Assembly and construct boundaries
+
+Keep [verified multi-copy assemblies](pocket-reference-assemblies.csv)
+outside the single-protein profile. Evaluate separately identified
+monomers on their own evidence and keep the links for split review.
+Unverified operations remain unresolved.
+
+Use the [terminal audit](pocket-reader-review.md) to prioritize construct
+review. Only cases with every missing end position explicitly documented
+as a tag or cloning artifact outside the reference alignment follow the
+tag-only route. Hold aligned and unexplained positions for independent
+boundary evidence. No route permits automatic trimming or a sequence
+derived solely from observed coordinates. Record the intended sequence,
+source revision, end positions and decision before preparing a reference.

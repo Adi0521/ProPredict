@@ -159,3 +159,44 @@ IDs for split checks. The historical rejection ledger remains unchanged.
 python -m benchmarks.reference_assemblies captures/pilot13 > assemblies.csv
 cmp assemblies.csv Process/pocket-reference-assemblies.csv
 ```
+
+## Step 5 · Check missing terminal positions against the deposited construct
+
+December 31, 2026. The [terminal review](pocket-reference-termini.csv)
+covers all 179 PLINDER primary candidates with missing ends, plus the six
+other primary records with the same flag. In PLINDER, 41 are missing only
+N-terminal positions, 25 only C-terminal positions and 113 both.
+
+| First disposition | PLINDER | Other sources |
+|---|---:|---:|
+| Missing position inside a deposited reference alignment | 157 | 5 |
+| All missing positions explicitly described as tags or cloning artifacts | 15 | 1 |
+| Outside alignment with one remaining initiating methionine | 7 | 0 |
+
+The [check](../benchmarks/reference_termini.py) compares the declared
+polymer scheme to the entity sequence and the [verified position map](pocket-reference-positions.csv)
+method. All 2,584 missing terminal positions across 185 records agree with
+the unobserved-residue tables. An alignment span is a conservative reason
+for review. It cannot by itself prove that every position has an equivalent
+database residue or affects the pocket.
+
+For tag-only review, each absent position must be outside all reported
+alignments for the chain, match the declared residue and have one explicit
+`expression tag` or `cloning artifact` annotation linked to a known
+alignment, with no corresponding database residue reported. An initiating
+methionine does not qualify. The unclassified initiator count is a subset
+of unclassified positions. Even a documented tag was part of the experimental
+construct. Approve no truncation on that evidence alone.
+
+Eleven of the 15 PLINDER tag-only cases have the standard component route
+and no review note beyond missing ends. All 11 share the same provisional
+`joint_50` group as the 13 standard records with no review notes in the
+[earlier overlap table](pocket-overlap-labels.csv). This comparison uses
+the [original grouping convention](pocket-overlap.md). It does not
+establish 24 independent observations or assign a split. No sequences
+were trimmed and no source tier, scoring rule or pilot assignment changed.
+
+```sh
+python -m benchmarks.reference_termini captures/pilot13 > termini.csv
+cmp termini.csv Process/pocket-reference-termini.csv
+```
