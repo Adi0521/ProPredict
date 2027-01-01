@@ -1,0 +1,82 @@
+import pytest
+
+pytest.importorskip("pyarrow")
+pd = pytest.importorskip("pandas")
+pytest.importorskip("scipy")
+pytest.importorskip("rdkit")
+from benchmarks.pocket_dimensions import dimensions  # noqa: E402
+from benchmarks.pocket_group_audit import ReviewGraph  # noqa: E402
+
+
+def _graph():
+    rows = {
+        "a": {"entry": "E1", "sequence": "S1", "structure": "X1", "pocket_50": "P1", "ccd": "C1", "ligand_70": "L1"},
+        "history": {
+            "entry": "E2",
+            "sequence": "S1",
+            "structure": "X2",
+            "pocket_50": "PH",
+            "ccd": "CH",
+            "ligand_70": "LH",
+        },
+        "b": {"entry": "E2", "sequence": "S2", "structure": "X2", "pocket_50": "P2", "ccd": "C2", "ligand_70": "L2"},
+        "c": {"entry": "E3", "sequence": "S3", "structure": "X3", "pocket_50": "P1", "ccd": "C3", "ligand_70": "L3"},
+    }
+    return ReviewGraph(
+        rows, {"a", "b", "c"}, {"a", "b", "c"}, [], [("b", "c")], {"a": "sys-a", "b": "sys-b", "c": "sys-c"}
+    )
+
+
+def test_dimensions_use_distinct_grouping_rules_with_historical_bridges():
+    result = dimensions(_graph())
+
+    assert result.index.tolist() == ["sys-a", "sys-b", "sys-c"]
+    assert result.loc["sys-a", "protein"] == result.loc["sys-b", "protein"]
+    assert result.loc["sys-a", "protein"] != result.loc["sys-c", "protein"]
+    assert result.loc["sys-a", "pocket"] == result.loc["sys-c", "pocket"]
+    assert result.loc["sys-a", "pocket"] != result.loc["sys-b", "pocket"]
+    assert result.loc["sys-a", "receptor"] == result.loc["sys-b", "receptor"] == result.loc["sys-c", "receptor"]
+
+
+def test_explicit_links_apply_only_to_ligand_and_joint_dimensions():
+    result = dimensions(_graph())
+
+    assert result.loc["sys-b", "ligand"] == result.loc["sys-c", "ligand"]
+    assert result.loc["sys-a", "ligand"] != result.loc["sys-b", "ligand"]
+    assert result.loc["sys-a", "joint"] == result.loc["sys-b", "joint"] == result.loc["sys-c", "joint"]
+
+
+def test_alias_mapping_and_output_are_deterministic():
+    graph = _graph()
+    first = dimensions(graph)
+    graph.rows = dict(reversed(list(graph.rows.items())))
+    graph.expansion = list(reversed(graph.expansion))
+
+    pd.testing.assert_frame_equal(first, dimensions(graph))
+
+
+@pytest.mark.parametrize("mutation", ["missing_label", "duplicate_system_id"])
+def test_rejects_invalid_direct_aliases_or_labels(mutation):
+    graph = _graph()
+    if mutation == "missing_label":
+        graph.rows["a"]["pocket_50"] = ""
+    else:
+        graph.system_ids["b"] = graph.system_ids["a"]
+
+    with pytest.raises(ValueError):
+        dimensions(graph)
+
+
+def test_reference_set_is_explicit_and_does_not_include_itself():
+    from benchmarks.pocket_dimensions import relative_overlap
+
+    table = dimensions(_graph()).assign(source="example")
+    report = relative_overlap(table, ["sys-b"])
+    assert report.index.tolist() == ["sys-a", "sys-c"]
+    assert report.loc["sys-a", "protein_overlap"]
+    assert not report.loc["sys-a", "pocket_overlap"]
+    assert not report.loc["sys-a", "ligand_overlap"]
+    assert report.loc["sys-a", "joint_overlap"]
+    for invalid in ([], ["missing"]):
+        with pytest.raises(ValueError):
+            relative_overlap(table, invalid)

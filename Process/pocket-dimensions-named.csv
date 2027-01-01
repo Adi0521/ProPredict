@@ -1,0 +1,13 @@
+system_id,source,protein_overlap,pocket_overlap,receptor_overlap,ligand_overlap,joint_overlap
+1opk__1__1.A__1.C,astex,False,True,True,False,True
+1s3v__1__1.A__1.D,astex,True,True,True,True,True
+1v4s__1__1.A__1.D,astex,True,True,True,True,True
+1xoz__1__1.A__1.D,astex,True,True,True,False,True
+7uad__1__1.A__1.B,foldbench,True,True,True,False,True
+7xi7__1__1.A__1.B,posebusters,True,True,True,False,True
+7zgc__1__1.A__1.B,foldbench,True,True,True,True,True
+8ex2__1__1.A__1.B,posebusters,True,True,True,False,True
+8gfd__1__1.A__1.B,posebusters,True,True,True,False,True
+8gfl__1__1.A__1.B,foldbench,True,True,True,True,True
+8hkb__1__1.A__1.B,foldbench,True,True,True,True,True
+8kh3__1__1.A__1.B,foldbench,False,True,True,False,True

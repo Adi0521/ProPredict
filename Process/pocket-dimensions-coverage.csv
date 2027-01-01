@@ -1,0 +1,10 @@
+scope,systems,protein,pocket,receptor,ligand,joint
+primary,613,286,125,108,307,25
+standard,29,20,15,15,23,4
+standard_or_tag,45,27,20,20,35,5
+largest_joint,586,261,101,84,280,1
+outside_largest,27,25,24,24,27,24
+astex,4,4,4,4,4,2
+foldbench,5,5,5,5,5,1
+plinder,601,284,125,108,300,25
+posebusters,3,3,3,3,3,1
