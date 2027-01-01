@@ -39,3 +39,55 @@ cmp bridges.csv Process/pocket-sparsity-bridges.csv
 
 The 11 focused tests include controls for a fixed comparison group across
 strata and counting only primary members when bridge rows are restored.
+
+## Step 2 · Test selection before combining dimensions
+
+This [counterfactual trial](../benchmarks/pocket_partition_trial.py)
+keeps every protein, pocket, receptor and ligand assignment from the
+[dimension audit](pocket-dimensions.md). Build these over all 4,284
+vertices, including historical and excluded rows. Only the 613 current
+primary reviews can occupy slots. A selected receptor group may appear
+in just one pool, and the same holds for each ligand group. Thus every
+selected system sharing either endpoint stays together. The single
+proposed change is to allow an unselected record to touch different
+pools through **different dimensions**. Under the current rule this would
+still be a conflict. The existing split check has not been relaxed.
+
+We tried the proposed 20/60/60/120 slots, using the names only as size
+labels. Require distinct receptor and ligand endpoints among the 20
+pilot cases. In the other pools limit any one receptor or ligand group
+to 10, 20, 30, 40, 50 or 100 percent of that pool. These exploratory
+values test sensitivity to concentration. None is an accepted cutoff.
+The integer program maximizes pilot slots with standard or tag-only
+review status. It has no outcome data, no quality objective for later
+pools, and no objective to minimize discarded bridges. Within a bucket
+of identical endpoints and priority, take system IDs in sorted order.
+SciPy 1.15.3 solved the programs with zero relative gap. No random
+sampling was used. Equally optimal examples can differ across solvers.
+
+The [trial results](pocket-partition-trial.csv) contain aggregate counts
+and an assignment digest for reproducibility. Two illustrative cases:
+
+| Ligand rule | Cap | Slots | Unselected | Omitted rows touching two pools | Standard or tag-only pilot slots |
+|---|---:|---:|---:|---:|---:|
+| Frozen ligand groups | 20% | 260 | 353 | 154 | 16 |
+| Also keep ligand 50 components intact | 40% | 260 | 353 | 202 | 1 |
+
+The broader case takes the union of all frozen ligand links and published
+ligand 50 components. It fails at 10%, 20% and 30%. At 100% an example
+places all 120 evaluation-size slots in one ligand group. Exact counts
+of unselected bridges refer to single primary rows with both endpoints
+assigned to different pools. Longer paths can remain. The assignment
+checks separately verify counts, caps and protected dimensions. Each
+feasible trial crosses one frozen joint group. Under the unchanged rule,
+none is permissible. Even the 20% example has 174 construct and 63
+component reviews among 260 slots. These are upper bounds on feasibility
+before adjudication, with no claim of independent sample size.
+
+```sh
+python -m benchmarks.pocket_partition_trial captures/pilot13 > trial.csv
+cmp trial.csv Process/pocket-partition-trial.csv
+```
+
+Nine focused tests passed, including infeasibility, same-pool repeats,
+cross-pool conflicts, skipped bridges and stable results under reordered input.

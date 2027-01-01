@@ -1,0 +1,116 @@
+import pytest
+
+pytest.importorskip("rdkit")
+pytest.importorskip("scipy")
+pd = pytest.importorskip("pandas")
+pytest.importorskip("pyarrow")
+from benchmarks.pocket_partition_trial import audit  # noqa: E402
+
+
+def _table():
+    rows = []
+    for system in "abcd":
+        rows.append(
+            {
+                "system_id": system,
+                "protein": f"protein-{system}",
+                "pocket": f"pocket-{system}",
+                "receptor": f"receptor-{system}",
+                "ligand": f"ligand-{system}",
+                "joint": f"joint-{system}",
+                "ligand_50": f"broad-{system}",
+                "priority": "standard",
+            }
+        )
+    return pd.DataFrame(rows).set_index("system_id")
+
+
+def _targets():
+    return {"train": 2, "test": 2}
+
+
+def test_counts_cross_split_joint_and_broad_ligand_groups():
+    table = _table()
+    table.loc[["a", "b"], "joint"] = "joint-ab"
+    table.loc[["c", "d"], "joint"] = "joint-cd"
+    table.loc[["a", "b"], "ligand_50"] = "broad-ab"
+    table.loc[["c", "d"], "ligand_50"] = "broad-cd"
+
+    result = audit(table, {"a": "train", "b": "test", "c": "train", "d": "test"}, _targets())
+
+    assert result["current_conflicts"] == 2
+    assert result["ligand_50_conflicts"] == 2
+
+
+def test_shared_groups_within_one_split_are_allowed():
+    table = _table()
+    table.loc["b", ["protein", "pocket", "receptor", "ligand", "joint"]] = table.loc[
+        "a", ["protein", "pocket", "receptor", "ligand", "joint"]
+    ]
+
+    result = audit(table, {"a": "train", "b": "train", "c": "test", "d": "test"}, _targets())
+
+    assert result["current_conflicts"] == 0
+    assert result["ligand_50_conflicts"] == 0
+
+
+def test_shared_protein_across_splits_is_rejected():
+    table = _table()
+    table.loc[["a", "b"], "protein"] = "same-protein"
+
+    with pytest.raises(ValueError):
+        audit(table, {"a": "train", "b": "test", "c": "train", "d": "test"}, _targets())
+
+
+def test_equal_text_in_different_fields_is_not_a_shared_group():
+    table = _table()
+    table.loc["a", "protein"] = "same-label"
+    table.loc["b", "pocket"] = "same-label"
+
+    result = audit(table, {"a": "train", "b": "test", "c": "train", "d": "test"}, _targets())
+
+    assert result["current_conflicts"] == 0
+
+
+@pytest.mark.parametrize(
+    "assignment,targets",
+    [
+        ({"a": "train", "b": "train", "c": "test", "missing": "test"}, _targets()),
+        ({"a": "train", "b": "train", "c": "test", "d": "unknown"}, _targets()),
+        ({"a": "train", "b": "train", "c": "test"}, _targets()),
+    ],
+)
+def test_rejects_unknown_ids_splits_and_count_mismatch(assignment, targets):
+    with pytest.raises(ValueError):
+        audit(_table(), assignment, targets)
+
+
+def test_pilot_uses_distinct_endpoints_and_leaves_a_bridge_unused():
+    from benchmarks.pocket_partition_trial import evaluate, solve
+
+    t = _table()
+    t.loc["b", "ligand"] = t.loc["a", "ligand"]
+    t.loc["b", "receptor"] = t.loc["c", "receptor"]
+    t.loc["b", "priority"] = "construct"
+    targets = {"pilot": 2, "other": 1}
+    assert solve(t, "ligand", 100, {"pilot": 4, "other": 1}) is None
+    assignment = solve(t, "ligand", 100, targets)
+    result = evaluate(t, assignment, "ligand", 100, targets)
+    assert result["pilot_standard_or_tag"] == 2
+    assert result["unselected"] == 1
+    assert solve(t.iloc[::-1], "ligand", 100, targets) == assignment
+    fixed = {"a": "pilot", "c": "other", "d": "pilot"}
+    assert evaluate(t, fixed, "ligand", 100, targets)["excluded_bridges"] == 1
+    with pytest.raises(ValueError, match="limit"):
+        evaluate(t, {"a": "pilot", "b": "pilot", "d": "other"}, "ligand", 100, targets)
+
+
+def test_broad_endpoints_cannot_be_split_and_repetition_cap_is_enforced():
+    from benchmarks.pocket_partition_trial import solve
+
+    rows = _table()
+    rows["broad"] = "one"
+    assert solve(rows, "broad", 100, {"pilot": 1, "other": 2}) is None
+    rows.loc["a", "broad"] = "other"
+    assert solve(rows, "broad", 50, {"pilot": 1, "other": 2}) is None
+    assert solve(rows, "broad", 100, {"pilot": 1, "other": 2}) is not None
