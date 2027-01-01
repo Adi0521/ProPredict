@@ -181,3 +181,43 @@ def test_later_revision_audit_replaces_only_the_historical_revision_blocks():
         "unresolved": 15,
     }
     assert replay.blocking_reasons.ne("").equals(replay.source_tier.eq("unresolved"))
+
+
+def test_shared_evaluation_preserves_holds_and_policy(tmp_path, row):
+    from benchmarks.screen_evidence import evaluate, resolve_files
+    from benchmarks.screen_policy import load_policy
+
+    row.source = "astex"
+    policy = load_policy()
+    paths = resolve_files(tmp_path, row)
+    assert evaluate(row, paths, None, policy)["blocking_reasons"] == "missing_revision"
+    paths[0].parent.parent.mkdir()
+    _write(tmp_path / "unified")
+    annotations = pd.DataFrame(columns=["entry_pdb_id", "system_id"])
+    result = evaluate(row, paths, annotations, policy)
+    assert result["source_tier"] == "primary_review"
+    assert result["terminal_route"] == "mapping_hold"
+    assert result["component_route"] == "component_hold"
+    radius = policy.model_copy(update={"pocket_radius": 0.1})
+    assert evaluate(row, paths, None, radius)["blocking_reasons"] == "empty_pocket"
+    paths[1].write_bytes(SDF.replace(b"1.0000", b"1.0010"))
+    tight = policy.model_copy(update={"coordinate_tolerance": 0.0001})
+    assert evaluate(row, paths, None, tight)["blocking_reasons"] == "ligand_incomplete"
+    paths[0].write_bytes(b"bad deposit")
+    assert evaluate(row, paths, None, policy)["blocking_reasons"].startswith("invalid_source:")
+
+
+def test_screen_reclassification_keeps_historical_default(tmp_path, row):
+    from benchmarks.screen_policy import load_policy
+
+    _write(tmp_path, CIF.replace("N N . 1", "N N . 0.5"))
+    original = load_policy()
+    policy = original.model_copy(
+        update={
+            "blocked_flags": original.blocked_flags + original.sensitivity_flags,
+            "sensitivity_flags": (),
+        }
+    )
+    assert audit.assess(row, tmp_path)["source_tier"] == "sensitivity_review"
+    result, _ = audit.assess_files(row, *audit.source_paths(row, tmp_path), exact_revision=True, policy=policy)
+    assert result["source_tier"] == "unresolved"

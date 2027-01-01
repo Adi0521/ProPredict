@@ -124,3 +124,70 @@ def test_roster_deduplicates_named_matches_to_one_system(tmp_path, monkeypatch):
     assert named.loc["posebusters", "route"] == "direct"
     assert named.loc["astex", "route"] == "duplicate"
     assert [candidate.system_id for candidate in candidates] == ["sys1"]
+
+
+def _identity(rows):
+    return pd.DataFrame(
+        rows,
+        columns=[
+            "entry_pdb_id",
+            "system_id",
+            "system_biounit_id",
+            "system_protein_chains_asym_id",
+            "ligand_instance",
+            "ligand_asym_id",
+            "ligand_ccd_code",
+            "ligand_is_proper",
+        ],
+    )
+
+
+def test_named_ccd_not_selected_as_proper_ligand_is_manual(tmp_path, monkeypatch):
+    sources = tmp_path / "sources"
+    sources.mkdir()
+    _identity(
+        [
+            ["1abc", "sys1", "1", ["1.A"], 1, "B", "PRO", True],
+            ["1abc", "sys1", "1", ["1.A"], 1, "C", "NAM", False],
+        ]
+    ).to_parquet(sources / "annotation_table.parquet", index=False)
+    monkeypatch.setattr(screen_roster, "_inputs", lambda root: _tables(ligand_rows=[("PRO", True), ("NAM", False)]))
+    monkeypatch.setattr(
+        screen_roster, "named_rosters", lambda root: iter([("posebusters", "named", "1abc", "NAM", None)])
+    )
+
+    records, candidates = screen_roster.roster(tmp_path, load_policy())
+
+    named = records[(records.source == "posebusters")].iloc[0]
+    assert named.route == "manual"
+    assert candidates == []
+
+
+def test_ambiguous_named_entry_with_only_metadata_failures_is_excluded(tmp_path, monkeypatch):
+    sources = tmp_path / "sources"
+    sources.mkdir()
+    tables = list(_tables())
+    annotations = tables[2].copy()
+    annotations.loc[:, "system_id"] = "sys2"
+    annotations.loc[:, "system_pass_validation_criteria"] = False
+    second = annotations.copy()
+    second.loc[:, "system_id"] = "sys3"
+    tables[2] = pd.concat([annotations, second], ignore_index=True)
+    monkeypatch.setattr(screen_roster, "_inputs", lambda root: tuple(tables))
+    _identity(
+        [
+            ["1abc", "sys2", "1", ["1.A"], 1, "B", "LIG", True],
+            ["1abc", "sys3", "1", ["1.A"], 1, "C", "LIG", True],
+        ]
+    ).to_parquet(sources / "annotation_table.parquet", index=False)
+    monkeypatch.setattr(
+        screen_roster, "named_rosters", lambda root: iter([("posebusters", "ambiguous", "1abc", "LIG", None)])
+    )
+
+    records, candidates = screen_roster.roster(tmp_path, load_policy())
+
+    named = records[records.source == "posebusters"].iloc[0]
+    assert named.route == "excluded"
+    assert "ambiguous_identity" in named.reason
+    assert "source_validation" in named.reason
+    assert candidates == []

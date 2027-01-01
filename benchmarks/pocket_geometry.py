@@ -15,11 +15,15 @@ import numpy as np
 POCKET_RADIUS = 6.0
 
 
-def reference_pocket_mask(heavy_atoms: tuple[np.ndarray, ...], ligand_xyz: np.ndarray) -> np.ndarray:
+def reference_pocket_mask(
+    heavy_atoms: tuple[np.ndarray, ...], ligand_xyz: np.ndarray, *, radius: float = POCKET_RADIUS
+) -> np.ndarray:
     """Include the entire residue when any observed heavy atom is in range."""
+    if not np.isfinite(radius) or radius <= 0:
+        raise ValueError("expected a positive finite radius")
     ligand = _coordinates(ligand_xyz, "reference_ligand", (3,))
     return np.array(
-        [np.any(np.sum((atoms[:, None, :] - ligand) ** 2, axis=-1) <= POCKET_RADIUS**2) for atoms in heavy_atoms],
+        [np.any(np.sum((atoms[:, None, :] - ligand) ** 2, axis=-1) <= radius**2) for atoms in heavy_atoms],
         dtype=bool,
     )
 

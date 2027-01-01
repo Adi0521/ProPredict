@@ -53,3 +53,25 @@ The 4,031 direct PLINDER IDs reproduce the union of the earlier human
 and other-single reviews. The 79 named records include 29 other-single
 records. These counts describe exact source matches. The historical
 processed-receptor review used different criteria and is preserved separately.
+
+## Step 3 · Check the same deposited evidence
+
+[Shared evaluation](../benchmarks/screen_evidence.py) reuses the source
+audit for all four datasets. It requires the recorded accession and exact
+major and minor revision, checks the assembly and chain instances, measured
+coverage, ligand coordinate correspondence, occupancy and local pocket.
+The policy controls radius, tolerance and flag assignment. The historical
+audit and scoring defaults are unchanged. Missing or malformed evidence
+cannot produce a primary review.
+
+For every primary review, separately check author position mapping,
+terminal annotations where needed, and the component inventory including
+possible cofactors and other targets. Retain all holds even when the
+initial tier is primary. Additional non-water components are recorded.
+Their presence alone does not remove a system. A component inside the
+pocket sends it to sensitivity review under v1.
+
+This comparison is at the deposited-source level. It makes no claim about
+the processed archive receptor, FoldBench native file, density, or suitability
+for scoring. Those independent checks still apply before enrollment. The
+shared checks and historical defaults passed 66 focused tests.

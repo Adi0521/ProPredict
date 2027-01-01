@@ -21,7 +21,7 @@ from rdkit import Chem
 
 from benchmarks.deposit_coverage import coverage
 from benchmarks.plinder_queue import load_queue, review_routes
-from benchmarks.pocket_geometry import reference_pocket_mask
+from benchmarks.pocket_geometry import POCKET_RADIUS, reference_pocket_mask
 from benchmarks.pocket_receptor import _BACKBONE, _WATER_NAMES
 from benchmarks.reference_tiers import _BLOCK, _REVIEW, _UNCERTAIN
 
@@ -46,7 +46,7 @@ def _assembly(cif, assembly, chain, ligand):
     return set(ops)
 
 
-def _ligand_matches(sdf, atoms):
+def _ligand_matches(sdf, atoms, *, tolerance=0.002):
     """Compare elements and saved coordinates only. Retain ties and omissions as unmatched."""
     mol = Chem.MolFromMolBlock(sdf.decode(), sanitize=False, removeHs=False)
     if mol is None or not mol.GetConformer().Is3D():
@@ -59,7 +59,7 @@ def _ligand_matches(sdf, atoms):
         matches = [
             i
             for i, (element, position) in enumerate(atoms)
-            if element == atom.GetSymbol().upper() and np.max(np.abs(point - position)) <= 0.002
+            if element == atom.GetSymbol().upper() and np.max(np.abs(point - position)) <= tolerance
         ]
         if len(matches) == 1:
             used.add(matches[0])
@@ -68,7 +68,8 @@ def _ligand_matches(sdf, atoms):
     return np.array(xyz), len(used)
 
 
-def _evidence(cif, row, sdf):
+def _evidence(cif, row, sdf, *, policy=None):
+    radius = policy.pocket_radius if policy else POCKET_RADIUS
     if len(row.system_protein_chains_asym_id) != 1:
         raise ValueError("instance_mismatch")
     chain = row.system_protein_chains_asym_id[0]
@@ -139,12 +140,14 @@ def _evidence(cif, row, sdf):
             extra.append(pos)
     if not residues or not ligand_atoms or ligand_ids != {row.ligand_ccd_code}:
         raise ValueError("component_correspondence")
-    xyz, matched = _ligand_matches(sdf, ligand_atoms)
+    xyz, matched = _ligand_matches(sdf, ligand_atoms, tolerance=policy.coordinate_tolerance if policy else 0.002)
     if len(xyz) != row.ligand_num_heavy_atoms or (len(ligand_atoms) != len(xyz) and not ligand_alt):
         raise ValueError("ligand_atom_count")
     numbers = [auth[i] for i in sorted(auth)]
     flags["numbering_gap"] = any(b != a + 1 for a, b in zip(numbers, numbers[1:], strict=False))
-    mask = reference_pocket_mask(tuple(np.array([p for _, _, p in atoms]) for atoms in residues.values()), xyz)
+    mask = reference_pocket_mask(
+        tuple(np.array([p for _, _, p in atoms]) for atoms in residues.values()), xyz, radius=radius
+    )
     if not mask.any():
         raise ValueError("empty_pocket")
     for near, atoms in zip(mask.tolist(), residues.values(), strict=True):
@@ -155,18 +158,18 @@ def _evidence(cif, row, sdf):
                 flags["backbone_partial"] |= atom in _BACKBONE
                 flags["distant_sidechain_partial"] |= not near and atom not in _BACKBONE
     flags["extra_hetero"] = bool(extra)
-    flags["pocket_hetero"] = bool(extra) and bool(reference_pocket_mask((np.asarray(extra),), xyz)[0])
+    flags["pocket_hetero"] = bool(extra) and bool(reference_pocket_mask((np.asarray(extra),), xyz, radius=radius)[0])
     measurements = dict(
         **counts, ligand_alt=ligand_alt, ligand_partial=ligand_partial, ligand_atoms=len(xyz), ligand_matched=matched
     )
     return flags, measurements, xyz
 
 
-def source_reasons(flags, counts):
+def source_reasons(flags, counts, *, policy=None):
     """Evaluate only the conditions observable before a processed receptor exists."""
-    blocked = [k for k in _BLOCK if flags[k]]
-    uncertain = [k for k in _UNCERTAIN if flags[k]]
-    notes = [k for k in _REVIEW if flags[k]]
+    blocked = [k for k in (policy.blocked_flags if policy else _BLOCK) if flags[k]]
+    uncertain = [k for k in (policy.sensitivity_flags if policy else _UNCERTAIN) if flags[k]]
+    notes = [k for k in (policy.review_flags if policy else _REVIEW) if flags[k]]
     if counts["zero_only"]:
         blocked.append("zero_only")
     if counts["ligand_matched"] != counts["ligand_atoms"]:
@@ -181,6 +184,11 @@ def assess(row, root, *, exact_revision: bool = False):
     """Check the pinned entry and revision. The historical control also requires major one."""
     if not isinstance(exact_revision, bool):
         raise ValueError("exact_revision must be a bool")
+    source, sdf = source_paths(row, root)
+    return assess_files(row, source, sdf, exact_revision=exact_revision)[0]
+
+
+def source_paths(row, root):
     major = int(row.source_mmcif_major_revision)
     minor = int(row.source_mmcif_minor_revision)
     entry = row.entry_pdb_id
@@ -191,6 +199,14 @@ def assess(row, root, *, exact_revision: bool = False):
     filename = f"pdb_0000{entry}_xyz_v{major}-{minor}.cif.gz"
     source = root / "plinder-deposits" / filename
     sdf = root / "plinder-sdf" / f"{entry}_{row.ligand_asym_id}.sdf"
+    return source, sdf
+
+
+def assess_files(row, source, sdf, *, exact_revision, policy=None):
+    """Return source disposition and the parsed deposit for any follow-up checks."""
+    major = row.source_mmcif_major_revision
+    minor = row.source_mmcif_minor_revision
+    entry = row.entry_pdb_id
     base = dict(
         system_id=row.system_id,
         entry_pdb_id=entry,
@@ -201,7 +217,9 @@ def assess(row, root, *, exact_revision: bool = False):
     )
 
     def pending(reason):
-        return dict(**base, source_tier="unresolved", blocking_reasons=reason, sensitivity_reasons="", review_notes="")
+        return dict(
+            **base, source_tier="unresolved", blocking_reasons=reason, sensitivity_reasons="", review_notes=""
+        ), None
 
     if not source.is_file():
         return pending("missing_revision")
@@ -217,17 +235,17 @@ def assess(row, root, *, exact_revision: bool = False):
     if not sdf.is_file():
         return pending("missing_ligand_file")
     try:
-        flags, counts, _ = _evidence(cif, row, sdf.read_bytes())
+        flags, counts, _ = _evidence(cif, row, sdf.read_bytes(), policy=policy)
     except ValueError as exc:
         return pending(str(exc))
-    blocked, uncertain, notes = source_reasons(flags, counts)
+    blocked, uncertain, notes = source_reasons(flags, counts, policy=policy)
     return dict(
         **base,
         source_tier="unresolved" if blocked else "sensitivity_review" if uncertain else "primary_review",
         blocking_reasons="|".join(blocked),
         sensitivity_reasons="|".join(uncertain),
         review_notes="|".join(notes),
-    )
+    ), cif
 
 
 def load_records(root: Path, *, revised: bool = False) -> pd.DataFrame:
