@@ -101,7 +101,7 @@ def report(sources, root=ROOT):
     yield from compare_scopes(sources, root, old, {}, added)
 
 
-def scope_memberships(sources, root, old, prior, added):
+def scope_memberships(sources, root, old, prior, added, *, broad_policy=None):
     """Preserve previous expansion records and count gains from this source only."""
     if old.keys() & prior.keys() or (old.keys() | prior.keys()) & added.keys():
         raise ValueError("duplicate review IDs")
@@ -121,6 +121,8 @@ def scope_memberships(sources, root, old, prior, added):
         scopes.append(("before_broad", prior, {}))
     scopes.append(("broad", prior, added))
     for scope, previous, subset in scopes:
+        if broad_policy and scope != "broad":
+            continue
         expansion = previous | subset
         queue = old | expansion
         extra = []
@@ -128,6 +130,8 @@ def scope_memberships(sources, root, old, prior, added):
             pairs = pair_ledger(queue, {k: v for k, v in nodes.items() if k in queue}, graph)
             extra = [(p["row_a"], p["row_b"]) for p in pairs if p["row_a"] in expansion or p["row_b"] in expansion]
         for name in ("release_70", "second", "reconciled", "retain_if_either_review_flags", "release_50"):
+            if broad_policy and name != broad_policy:
+                continue
             links = []
             if name in policies:
                 links = [(p["row_a"], p["row_b"]) for p in ledger if p["pair_id"] in policies[name]] + extra

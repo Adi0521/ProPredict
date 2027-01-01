@@ -17,6 +17,7 @@ from benchmarks.component_roles import read_annotations
 from benchmarks.screen_cache import file_digest, fingerprint, read_cache, write_cache
 from benchmarks.screen_evidence import evaluate, resolve_files
 from benchmarks.screen_policy import load_policy
+from benchmarks.screen_queue import backlog, grouping_inputs, groups, prioritize
 from benchmarks.screen_roster import roster
 
 INPUTS = (
@@ -107,7 +108,20 @@ def run(root, output, policy, workers, cache):
     print(f"{len(ledger)} inputs, {len(candidates)} direct matches", file=sys.stderr, flush=True)
     evidence, hits = screen(root, candidates, policy, metadata, workers, cache)
     summary = summarize(ledger, evidence)
+    labels = groups(evidence, root / "sources", policy)
+    queue = prioritize(evidence, labels, policy)
+    pending = backlog(ledger, evidence, policy)
     output.mkdir(parents=True, exist_ok=True)
+    queue.to_csv(output / "review_queue.csv", index=False)
+    queue[queue.group_order.eq(1)].to_csv(output / "first_reviews.csv", index=False)
+    pending.to_csv(output / "backlog.csv", index=False)
+    evidence[["system_id"]].assign(review_group=evidence.system_id.map(labels)).to_csv(
+        output / "groups.csv", index=False
+    )
+    grouping = grouping_inputs(root / "sources")
+    grouping["policy"] = policy.digest
+    grouping["evidence_set"] = fingerprint(evidence.evidence_key.tolist())
+    (output / "grouping.json").write_text(json.dumps(grouping, sort_keys=True, indent=2) + "\n")
     summary.to_csv(output / "summary.csv", index=False)
     evidence[evidence.source.ne("plinder")].to_csv(output / "named.csv", index=False)
     ledger.sort_values(["source", "source_id"]).to_csv(output / "ledger.csv", index=False)

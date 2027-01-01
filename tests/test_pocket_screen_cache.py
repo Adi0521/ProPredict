@@ -4,6 +4,7 @@ import pytest
 
 pytest.importorskip("pandas")
 pytest.importorskip("pyarrow")
+pytest.importorskip("scipy")
 pytest.importorskip("rdkit")
 from benchmarks.screen_cache import file_digest, fingerprint, read_cache, write_cache  # noqa: E402
 

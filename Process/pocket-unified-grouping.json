@@ -1,0 +1,36 @@
+{
+  "code": {
+    "foldbench_overlap": "2717d9cd72311bbfa0cdc4f8bca45cb74a85fe9ddf93d1ac6fe32456d131bdef",
+    "foldbench_queue": "b7a1d58e6e715054371c4fae5033bf6025283d40f9f1c59fa60fc51ddbfffd77",
+    "ligand_link_audit": "3bf3bac74c5fa6597ab7518bbfdd64b252253cf3205991e1546c74d01cc2e3e1",
+    "ligand_pair_ledger": "e99bee75b621523352bf93c44c202968d130427ba19c42171c41012ed8a0031f",
+    "ligand_reconciliation": "eeb414b95c6e43cc1687c3f1925f56842191369dfdf590443075c9c0271a5f01",
+    "ligand_series": "9b305a51f3e6cd0e893cb2afc984a11f8bcd81e07cc8c966587772b29258237b",
+    "plinder_overlap": "e891ff95b2b06e5070ee2ea317d1052664259e2d9edb122104d1649d7cf1a383",
+    "plinder_queue": "220e6e9c57eb5596dc15a4dbf07607ccaa932af7ae5a64e9481bdb52b95270d2",
+    "pocket_screen": "4cd178db8c305b3a6b81f60aefb87ee7262cb1aef1ab390bd134488ce0fb2178",
+    "review_bridges": "e1d462245bd4a1350b803d8b9a12e8596a202b193f37e9d592b852f0c3a9e0b9",
+    "review_groups": "7d241114fcc836a1598804fc2623ca50d71e56962edbfaf0baacab5e2d05bf8a",
+    "screen_queue": "2b9880ffb2a48776e027cb8b65222af56969e4b034056bfc7494e745cdd4a99e",
+    "screen_roster": "5b182d467713643789982759a9f0f5791d072bc3fe47c5a360913e0099ffd8cb"
+  },
+  "evidence_set": "1ed430e553d4d7f8b0575ef19548b4c8461ab7df6120b40dd98eeff64af37734",
+  "history": {
+    "astex-labels": "8d4cbe3b8dc79a4a4926ce9c010c663469fb90dd88107c16d810c8c355c9601d",
+    "foldbench-labels": "02701481919d2ffd9cc9bbd11725d10d2c72acd0ffc322aaecfd0d9d53a21376",
+    "pocket-ligand-blind-cases": "46659f9f31b547a902449fd2a1137a4f7062c9dabdf4227ec6a59957602cb544",
+    "pocket-ligand-evidence": "dccf13a86380efe048b068483612b94e13c3e0722fd10cf5dda9478b2f980c1a",
+    "pocket-ligand-pairs": "cbc34432dc69ea42b03f125f691f5c377b68f2e39d7ba94270a66a40ed9db283",
+    "pocket-ligand-reconciliation": "0f88fd867ef3dc7d0e28d68bb990a52bf7fc72849ef57403329fbf60deba9b4e",
+    "pocket-ligand-second-calls": "c34efe5b41531dc6d93d50d680ffbe898adf45da62855fad77f8dbb155af3f48",
+    "pocket-overlap-labels": "9055c1253151604a1a074f327758256d94a4333dceab86e61c34c70804101040"
+  },
+  "policy": "a633d8770a8acbc02df8f1a9053bf909d66c7495c858e3c5e6128a2ac293d916",
+  "release": {
+    "ligand_clusters": "196af6743fb9fce9abf2adab3fb98cd0035593bb51f59e83bf283dad52c71289",
+    "retained": "6ac79d9f86cebd346fc4af478aa138d218fab25fab3b4bad11d71ff0396f2008",
+    "sequence": "c9eaa060e0479af7f1f403c6b5b335a60542abbd143c7005c9538f0d1c67b573",
+    "structure": "c3a39174c2de14121b1fa13091a91b4bc6c0ddd9b17e858a21cadc8aa7b34a31"
+  },
+  "scipy": "1.15.3"
+}

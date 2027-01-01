@@ -139,3 +139,70 @@ A one-worker replay took 8.8 seconds with 4,110 hits. The initial comparison
 found different CSV column order between newly evaluated and cached JSON.
 I fixed the column order and added a regression test. All row values had
 matched. These timings exclude acquisition and subsequent grouping.
+
+## Step 6 · Review one representative per group first
+
+Start with the [25 representatives](pocket-unified-first-reviews.csv).
+The [full queue](pocket-unified-queue.csv) contains all 613 primary
+reviews. Inclusion means that a reviewer must still check experimental
+support, correspondence, construct and scope before enrollment.
+
+| First question | All primary reviews | First in group |
+|---|---:|---:|
+| Standard checks with complete termini and no recorded notes | 29 | 4 |
+| Missing positions documented only as tags | 16 | 1 |
+| Component role or inventory | 147 | 3 |
+| Construct boundaries or mapping | 414 | 17 |
+| Other numbering or occupancy notes | 7 | 0 |
+
+[Grouping](../benchmarks/screen_queue.py) uses all 4,110 direct records,
+including sensitivity and unresolved cases, plus the previous broad
+historical, FoldBench and Astex bridge records. Match existing ligand
+instances before adding new edges. Use entry, CCD, sequence, structure,
+pocket 50 and ligand 70 labels. Keep the existing conservative decision
+when either prior review flagged a link. Include new direct cross-group
+links in the 50 to below 70 band as in the [expansion](plinder-expansion.md).
+The optional ligand 50 policy uses published components directly.
+[Grouping provenance](pocket-unified-grouping.json) records inputs and code.
+Run from this checkout with the bench and pocket dependencies, including
+the tracked historical Process tables.
+
+There are 94 provisional groups among the direct records. Of the 25 with
+a current primary review, one contains 586 of 613 primary records. This
+count uses the current four-roster screen. The previous 26-group expansion
+result used a different review population. Neither is a split assignment.
+A group ID is the smallest connected identifier and can be a historical
+or unresolved record. Unresolved identities outside this graph need another
+overlap check before any partition is locked.
+
+Within each group sort by configured priority and then system ID. A
+construct hold takes precedence when both component and construct questions
+remain. The queue keeps both fields. Take one record from every group
+before the next pass. First review the four standard representatives and
+the one tag-only representative. The other 20 groups require additional
+interpretation. The first 25 include 24 PLINDER and one Astex case.
+PoseBusters and FoldBench primary rows remain in the full queue.
+
+The local `groups.csv` maps all direct records. The separate `backlog.csv`
+contains 13,799 manual metadata holds and 24 unavailable source revisions.
+Those holds have not passed the direct checks. Sensitivity and other
+blocked records remain in `evidence.csv`. No case-by-case model calls,
+GPU, receptor preparation, prediction, enrollment or split changes were
+used for this screen.
+
+### Verification
+
+With grouping enabled, the fresh six-worker run took 76.6 seconds and
+the single-worker cached run took 15.5 seconds. All ten outputs matched
+byte for byte. To verify with the same snapshot and environment, use fresh
+output directories and run
+
+```sh
+python -m benchmarks.pocket_screen captures/pilot13 --workers 6 --no-cache --output captures/pilot13/unified/final-cold
+python -m benchmarks.pocket_screen captures/pilot13 --workers 1
+diff -qr captures/pilot13/unified/final-cold captures/pilot13/unified/results
+```
+
+Ruff lint and format checks passed. The targeted offline regression
+suite passed 625 tests with three integration tests deselected. A separate
+Boltz test run passed 24 with two skipped. Those counts overlap.
