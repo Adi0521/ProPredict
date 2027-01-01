@@ -84,3 +84,43 @@ Reproduce using the [existing local sources](pocket-review-policy.md).
 python -m benchmarks.reference_positions captures/pilot13 > positions.csv
 cmp positions.csv Process/pocket-reference-positions.csv
 ```
+
+## Step 3 · Locate alternate positions before deciding their impact
+
+December 31, 2026. The [alternate review](pocket-reference-alternates.csv)
+includes all 34 PLINDER sensitivity records whose only sensitivity reason
+was an alternate location after the exact revision replay. No outcome or
+candidate was inspected. Each record passed a fresh check of its revision,
+sequence mapping, assembly, deposited ligand and paired SDF before review.
+
+Across 491 heavy atom sites with 983 alternate positions, **none** is an
+alignment backbone site or part of a pocket residue. The test includes
+every observed heavy position in the residue. One atom at or inside 6 Å
+from any ligand heavy atom is sufficient to include the entire residue.
+
+| Disposition | Records | Evidence |
+|---|---:|---|
+| Distant sidechain review | 27 | 405 alternate sites with complete, consistent occupancy evidence |
+| Retain sensitivity | 3 | Eight sites have a single alternate or occupancies that fail to sum to one |
+| Retain sensitivity | 4 | 35 other partially occupied sites have no alternate recorded |
+
+The [audit](../benchmarks/reference_alternates.py) requires at least two
+distinct alternate labels per site, all positive occupancies and an
+absolute difference from one below 0.0001, matching the [deposit comparison](pocket-deposits.md).
+It checks that alternate sites on the same residue agree on labels and
+occupancies. A mixture of blank and alternate labels on one site fails.
+The seven retained records fall into disjoint categories in this snapshot.
+
+The 27 are a separate review queue. Sixteen have extra components and
+19 lack terminal positions, with overlap. Three carry neither flag.
+All 27 remain in the sensitivity tier pending independent construct,
+component and prepared-file review. No conformer was selected, no position
+was averaged and no file was rewritten. Occupancy totals alone cannot
+establish experimental certainty.
+
+Reproduce with the same PLINDER 2026-09 snapshot and paired local files.
+
+```sh
+python -m benchmarks.reference_alternates captures/pilot13 > alternates.csv
+cmp alternates.csv Process/pocket-reference-alternates.csv
+```

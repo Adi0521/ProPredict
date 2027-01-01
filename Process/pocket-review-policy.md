@@ -315,3 +315,20 @@ listed in the [ligand review](pocket-ligand-links.md).
 python -m benchmarks.component_roles captures/pilot13 > roles.csv
 cmp roles.csv Process/pocket-component-roles.csv
 ```
+
+## December 31 amendment · Position and alternate review
+
+A verified one-to-one [position map](pocket-reader-review.md) resolves
+author numbering breaks and insertion codes for reference format review.
+Require the exact ordered match to the deposit in any processed file.
+Keep internal missing or zero-only positions blocked from primary use.
+Missing termini still require independent construct review.
+
+For records with alternate location as the sole sensitivity reason, use
+the [site-level audit](pocket-reference-alternates.csv) to distinguish
+fully accounted distant sidechains from unresolved occupancy. The 27
+distant cases can proceed to independent curation. Keep them separate
+from the 223 primary-review records. Require a documented preparation
+decision and verification of unchanged pocket membership, measured atoms
+and alignment before reconsidering a tier. All other checks still apply.
+The current scoring profile and eligibility version remain unchanged.

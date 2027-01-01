@@ -35,13 +35,18 @@ def _read(name):
     return pd.read_csv(AUDIT_DIR / name, keep_default_na=False)
 
 
-def _primary():
+def revised_plinder_reviews():
+    """Apply the pinned revision replacements to the frozen source review."""
     old = _read("plinder-review.csv").set_index("system_id", verify_integrity=True)
     revised = _read("plinder-pinned-revisions.csv").set_index("system_id", verify_integrity=True)
     if not revised.index.equals(old.index[old.blocking_reasons == "different_major_revision"]):
         raise ValueError("revision replay mismatch")
     old.loc[revised.index] = revised
-    for source, frame in (("plinder", old.reset_index()), ("foldbench", _read("foldbench-review.csv"))):
+    return old.reset_index()
+
+
+def _primary():
+    for source, frame in (("plinder", revised_plinder_reviews()), ("foldbench", _read("foldbench-review.csv"))):
         for r in frame[frame.source_tier == "primary_review"].itertuples():
             name = f"pdb_0000{r.entry_pdb_id}_xyz_v{r.major}-{r.minor}.cif.gz"
             yield source, r.system_id, name, r.major, r.minor, "", r.review_notes

@@ -156,9 +156,10 @@ def _evidence(cif, row, sdf):
                 flags["distant_sidechain_partial"] |= not near and atom not in _BACKBONE
     flags["extra_hetero"] = bool(extra)
     flags["pocket_hetero"] = bool(extra) and bool(reference_pocket_mask((np.asarray(extra),), xyz)[0])
-    return flags, dict(
+    measurements = dict(
         **counts, ligand_alt=ligand_alt, ligand_partial=ligand_partial, ligand_atoms=len(xyz), ligand_matched=matched
     )
+    return flags, measurements, xyz
 
 
 def source_reasons(flags, counts):
@@ -216,7 +217,7 @@ def assess(row, root, *, exact_revision: bool = False):
     if not sdf.is_file():
         return pending("missing_ligand_file")
     try:
-        flags, counts = _evidence(cif, row, sdf.read_bytes())
+        flags, counts, _ = _evidence(cif, row, sdf.read_bytes())
     except ValueError as exc:
         return pending(str(exc))
     blocked, uncertain, notes = source_reasons(flags, counts)
