@@ -1,0 +1,3 @@
+scope,graph_rows,direct_rows,reviewed_links,expansion_links,members,pairs,shared_label,explicit_only,indirect,disconnected
+all_primary,4284,4110,9,280,613,187578,16410,11,154987,16170
+largest,4284,4110,9,280,586,171405,16407,11,154987,0
