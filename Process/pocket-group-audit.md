@@ -83,3 +83,67 @@ cmp ablations.csv Process/pocket-group-ablations.csv
 
 Six focused tests passed, including a synthetic graph where two different
 intermediate rows disappear in successive scope restrictions.
+
+## Step 3 · Check individual labels and the proposed cutoff alternatives
+
+The [individual label comparison](pocket-group-labels.csv) removes one
+repeated label at a time from the original largest group. It keeps all
+records, other labels and explicit edges. Of 1,987 repeated labels, only
+30 disconnect any of the 586 primary records from one another. The
+largest change comes from pocket 50 label `c4`. Its 193 records include
+43 primary reviews. Removing that label splits the original group into
+six parts, with 568 reviews still together. The more common pocket 50
+label `c3` touches 1,036 records and leaves 574 of the 586 together.
+The 52 primary records sharing the HEM code have other connecting
+paths even when that code is omitted. Frequency alone is a poor guide
+to which links matter.
+
+The [cutoff comparison](pocket-group-cutoffs.csv) repeats the previously
+explored [release cutoffs](pocket-overlap.md) on the expanded roster.
+Here are the results with the historical and expansion pairs held fixed.
+All accession, component code and protein labels stay in place.
+
+| Pocket / ligand | Primary groups | Largest primary count | Currently shared-label primary pairs separated |
+|---|---:|---:|---:|
+| 50 / 70, current | 25 | 586 | 0 |
+| 70 / 70 | 39 | 559 | 254 |
+| 90 / 70 | 62 | 488 | 1,885 |
+| 90 / 90 | 82 | 398 | 5,126 |
+
+The last column counts unordered pairs among the 16,410 primary pairs
+sharing any current label. A separation creates a potential cross-partition
+link to investigate. It does not establish leakage. The CSV also reports
+release-only variants and counts separated explicit edges across the
+entire graph. Even 50 / 70 on release labels alone separates 287 of 289
+recorded edges. These comparisons leave the original review decisions
+fixed and do not discover new edges exposed by changing the cutoffs.
+
+```sh
+python -m benchmarks.pocket_group_audit captures/pilot13 --report labels > labels.csv
+python -m benchmarks.pocket_group_audit captures/pilot13 --report cutoffs > cutoffs.csv
+cmp labels.csv Process/pocket-group-labels.csv
+cmp cutoffs.csv Process/pocket-group-cutoffs.csv
+```
+
+### Decision for the pilot
+
+Keep the existing joint groups as a conservative cross-partition safeguard
+pending validation. Report protein/pocket and ligand coverage separately
+during feasibility review. A chain of alternating links can put dissimilar
+endpoints in the same component even when every intermediate link is valid.
+The measured concentration reflects that graph property. Biological
+redundancy of all endpoints is unproven.
+
+Before changing the rule, review the pairs that would actually be separated.
+Start with the 254 pairs exposed by the smallest tested increase in the
+pocket cutoff alone. Check for direct pocket evidence and curated family
+relationships. A shared release component alone cannot resolve either.
+Log any decision before outcomes are available, then rerun the full overlap
+audit. Do not use a new group count as an independent sample size or adjust
+cutoffs to fill the pilot quota.
+
+Eight focused tests and the targeted regression suite passed (633 tests
+including the focused tests, three integration tests deselected). The
+separate Boltz run passed 24 with two skipped. Ruff passed. The pairs
+and rule-comparison tables reproduced byte for byte after adding the
+individual label and cutoff diagnostics.

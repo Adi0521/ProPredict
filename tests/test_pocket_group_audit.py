@@ -91,3 +91,34 @@ def test_ablation_keeps_primary_denominator_and_removes_bridge_endpoints():
     assert results["full", "without_reviewed_pairs"]["largest_original_part"] == 2
     assert results["full", "without_ccd"]["original_connected_pairs"] == 1
     assert results["full", "without_ligand_links"]["primary_groups"] == 3
+
+
+def test_label_deletion_distinguishes_hubs_from_redundant_labels():
+    from benchmarks.pocket_group_audit import ReviewGraph, label_effects
+
+    rows = {
+        "a": {"entry": "E", "ccd": "A"},
+        "b": {"entry": "E", "ccd": "A", "structure": "S"},
+        "c": {"structure": "S"},
+        "d": {"entry": "F"},
+        "e": {"entry": "F"},
+    }
+    graph = ReviewGraph(rows, set(rows), set(rows), [], [])
+    effects = {r["field"]: r for r in label_effects(graph)}
+    assert effects["entry"]["label"] == "E"
+    assert effects["ccd"]["pairs_separated"] == 0
+    assert effects["structure"]["pairs_separated"] == 2
+    assert effects["structure"]["largest_original_part"] == 2
+    assert effects["structure"]["primary_members"] == 2
+
+
+def test_cutoff_diagnostics_count_separated_pairs_and_preserve_ledger():
+    from benchmarks.pocket_group_audit import ReviewGraph, cutoff_report
+
+    rows = {"a": {"pocket_50": "p"}, "b": {"pocket_50": "p"}, "c": {}}
+    graph = ReviewGraph(rows, set(rows), set(rows), [], [("b", "c")])
+    report = {(r["pocket"], r["ligand"], r["policy"]): r for r in cutoff_report(graph)}
+    assert report[50, 70, "fixed_pairs"]["largest_primary"] == 3
+    assert report[70, 70, "fixed_pairs"]["separated_shared_label_pairs"] == 1
+    assert report[70, 70, "fixed_pairs"]["separated_explicit_edges"] == 0
+    assert report[70, 70, "release"]["separated_explicit_edges"] == 1

@@ -16,6 +16,7 @@ from benchmarks.ligand_link_audit import load_nodes, load_scores
 from benchmarks.ligand_pair_ledger import pair_ledger
 from benchmarks.ligand_reconciliation import review_sets
 from benchmarks.ligand_series import ROOT, _read, validate
+from benchmarks.plinder_overlap import CLUSTERS
 from benchmarks.review_bridges import BASELINE, read_rows
 from benchmarks.screen_cache import file_digest, fingerprint
 from benchmarks.screen_policy import load_policy
@@ -35,7 +36,7 @@ class ReviewGraph:
         return self.reviewed + self.expansion
 
 
-def partition(rows, fields, links):
+def incidence(rows, fields, links):
     """Represent each label by a separate vertex instead of materializing cliques."""
     names = sorted(rows)
     index = {k: i for i, k in enumerate(names)}
@@ -54,6 +55,11 @@ def partition(rows, fields, links):
         right.append(index[b])
     n = len(names) + len(labels)
     adj = coo_matrix(([True] * len(left), (left, right)), shape=(n, n))
+    return index, labels, adj
+
+
+def partition(rows, fields, links):
+    index, _, adj = incidence(rows, fields, links)
     _, components = connected_components(adj, directed=False)
     first = {}
     return {k: first.setdefault(components[i], k) for k, i in index.items()}
@@ -183,13 +189,83 @@ def ablations(graph):
             )
 
 
+def label_effects(graph):
+    """Remove one repeated label at a time, with all other graph edges fixed."""
+    focus = largest(graph)
+    index, labels, adj = incidence(graph.rows, BASELINE, graph.links)
+    _, current = connected_components(adj, directed=False)
+    component = current[index[min(focus)]]
+    ids = [index[k] for k in sorted(focus)]
+    degree = Counter(adj.col)
+    touched = Counter(adj.tocsr()[ids].indices)
+    for (field, label), node in sorted(labels.items()):
+        if degree[node] < 2 or current[node] != component:
+            continue
+        # Label vertices only occur as column endpoints in the incidence matrix.
+        keep = adj.col != node
+        reduced = coo_matrix((adj.data[keep], (adj.row[keep], adj.col[keep])), shape=adj.shape)
+        _, groups = connected_components(reduced, directed=False)
+        counts = Counter(groups[ids])
+        yield dict(
+            field=field,
+            label=label,
+            records=degree[node],
+            primary_members=touched[node],
+            original_parts=len(counts),
+            largest_original_part=max(counts.values()),
+            pairs_separated=len(ids) * (len(ids) - 1) // 2 - sum(n * (n - 1) // 2 for n in counts.values()),
+        )
+
+
+def add_release_labels(rows, sources):
+    release = pd.read_parquet(sources / "ligand_clusters.parquet", columns=["ligand_id", *CLUSTERS]).rename(
+        columns=CLUSTERS
+    )
+    wanted = {r["ligand_id"] for r in rows.values()} - {""}
+    table = release[release.ligand_id.isin(wanted)].set_index("ligand_id", verify_integrity=True)
+    if set(table.index) != wanted or table.isna().any().any() or table.eq("").any().any():
+        raise ValueError("missing release labels")
+    lookup = table.to_dict("index")
+    for row in rows.values():
+        if row["ligand_id"]:
+            extras = lookup[row["ligand_id"]]
+            if any(row[k] != extras[k] for k in ("pocket_50", "ligand_70")):
+                raise ValueError("release baseline changed")
+            row.update(extras)
+
+
+def cutoff_report(graph):
+    """Vary release columns, keeping the same explicit edge endpoints for the controlled comparison."""
+    focus = largest(graph)
+    shared = [
+        (a, b)
+        for a, b in combinations(sorted(graph.primary), 2)
+        if any(graph.rows[a].get(k, "").strip() and graph.rows[a][k] == graph.rows[b].get(k) for k in BASELINE)
+    ]
+    for pocket in (50, 70, 90):
+        for ligand in (50, 70, 90):
+            fields = ("entry", "ccd", "sequence", "structure", f"pocket_{pocket}", f"ligand_{ligand}")
+            for kind, links in (("release", []), ("fixed_pairs", graph.links)):
+                groups = partition(graph.rows, fields, links)
+                yield dict(
+                    pocket=pocket,
+                    ligand=ligand,
+                    policy=kind,
+                    separated_shared_label_pairs=sum(groups[a] != groups[b] for a, b in shared),
+                    separated_explicit_edges=sum(groups[a] != groups[b] for a, b in graph.links),
+                    **summarize(groups, graph.primary, focus),
+                )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    reports = {"pairs": direct_report, "ablations": ablations}
+    reports = {"pairs": direct_report, "ablations": ablations, "labels": label_effects, "cutoffs": cutoff_report}
     parser.add_argument("--report", choices=reports, default="pairs")
     args = parser.parse_args()
     graph = frozen_graph(args.root)
+    if args.report == "cutoffs":
+        add_release_labels(graph.rows, args.root / "sources")
     pd.DataFrame(reports[args.report](graph)).to_csv(sys.stdout, index=False)
 
 
