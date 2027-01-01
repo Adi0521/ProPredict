@@ -1,0 +1,9 @@
+source,distinct_pdb,overlap_428,overlap_queue,overlap_primary,broad_metadata,broad_above_263,additional_plinder_flags,flags_above_263
+Historical queue,63,63,63,4,63,30,12,8
+Historical primary review,4,4,4,4,4,0,1,0
+PoseBusters archive,428,428,63,4,77,39,15,11
+PoseBusters final,308,308,41,2,49,33,15,11
+Astex Diverse,85,0,0,0,19,11,9,5
+FoldBench,554,27,4,0,148,59,32,13
+FoldBench outside archive,527,0,0,0,140,51,30,11
+PLINDER outside all three rosters,140742,0,0,0,11253,6143,1774,1232

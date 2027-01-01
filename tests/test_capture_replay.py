@@ -14,6 +14,7 @@ import config
 from benchmarks.candidate_reference import OfflineReference
 from benchmarks.candidate_replay import load_verified_record
 from benchmarks.offline_reader import read_offline_capture
+from benchmarks.pilot_replay import reconcile_offline_comparisons
 from models.schemas import StructurePrediction
 from orchestrator import capture, scoring, tasks
 from orchestrator.backends import boltz, esmfold
@@ -216,3 +217,39 @@ def test_capture_reader_label_isolation_uses_fresh_capture_ids(tmp_path, replay_
     assert ids[0] != ids[1]
     assert public[0] == public[1]
     assert decisions[0] == decisions[1]
+
+
+def test_worker_capture_replays_same_bank_across_offline_labels(tmp_path, replay_case):
+    _, _, identity, run = replay_case
+    run("capture")
+    (manifest,) = (tmp_path / "capture").glob("*/manifest.json")
+    directory = manifest.parent
+    request = {**identity, "assembly_identity": "A"}
+    evaluations = {}
+    for name, label in (("comparison-a", True), ("comparison-b", False)):
+        record = load_verified_record(directory, verify_manifest=True)
+        references = tuple(
+            OfflineReference(
+                system_id=record.system_id,
+                candidate_id=candidate.candidate_id,
+                structure_hash=candidate.structure_hash,
+                reference_label=label,
+            )
+            for candidate in record.candidates
+        )
+        evaluations[name] = read_offline_capture(directory, references, request=request)
+
+    reconcile_offline_comparisons(evaluations)
+    first, second = evaluations.values()
+    assert {row.attempt_id: row.status for row in first.attempts} == {
+        row.attempt_id: row.status for row in second.attempts
+    }
+    assert {row.candidate_id for row in first.candidates} == {row.candidate_id for row in second.candidates}
+    assert {row.candidate_id: row.structure_hash for row in first.candidates} == {
+        row.candidate_id: row.structure_hash for row in second.candidates
+    }
+    assert {row.reference_label for row in first.candidates if row.reference_label is not None} == {True}
+    assert {row.reference_label for row in second.candidates if row.reference_label is not None} == {False}
+    assert [row.reference_label is None for row in first.candidates] == [
+        row.reference_label is None for row in second.candidates
+    ]

@@ -1,0 +1,18 @@
+{
+  "version": "pocket-screen-v1",
+  "release": "PLINDER-2026-09",
+  "max_resolution": 2.5,
+  "pocket_radius": 6.0,
+  "coordinate_tolerance": 0.002,
+  "method": "X-RAY DIFFRACTION",
+  "assembly": "monomeric",
+  "protein_chains": 1,
+  "covalent_ligands": 0,
+  "proper_ligands": 1,
+  "require_source_validation": true,
+  "blocked_flags": ["incomplete_backbone", "nonstandard_residue"],
+  "sensitivity_flags": ["pocket_partial", "backbone_partial", "zero_occupancy", "alternate_location", "pocket_hetero"],
+  "review_flags": ["numbering_gap", "insertion_code", "distant_sidechain_partial", "extra_hetero", "hydrogen_only_hetero"],
+  "group_fields": ["entry", "ccd", "sequence", "structure", "pocket_50", "ligand_70"],
+  "priorities": ["standard", "tag_only", "component", "construct", "other", "manual", "missing_evidence"]
+}

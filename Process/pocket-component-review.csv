@@ -1,0 +1,8 @@
+collection,source_id,strict_error,probe_error,components_set_aside
+posebusters_benchmark_set,7RUI_7QZ,,,
+posebusters_benchmark_set,7RWO_7WN,Incomplete atom occupancy,Incomplete atom occupancy,
+posebusters_benchmark_set,7U3J_L6U,Reference must contain protein only,,A:GOL:401:6:14.190|A:GOL:403:6:27.177
+posebusters_benchmark_set,7XI7_4RI,Reference must contain protein only,,A:SO4:202:5:8.285|A:SO4:203:5:19.576|A:SO4:204:5:15.273
+astex_diverse_set,1S3V_TQD,Reference must contain protein only,,A:SO4:188:5:9.329|A:SO4:189:5:15.233
+astex_diverse_set,1V4S_MRK,Reference must contain protein only,,A:GLC:500:12:16.230|A:NA:600:1:14.354
+astex_diverse_set,1XOZ_CIA,Protein residue insertion codes are unsupported,Protein residue insertion codes are unsupported,

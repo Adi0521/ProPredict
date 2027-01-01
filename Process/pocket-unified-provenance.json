@@ -1,0 +1,34 @@
+{
+  "evidence_code": {
+    "component_roles": "fd93a803cae01553ffb3b486e430108c0c4bec6f80c786baa3898c8f2d73b63f",
+    "deposit_coverage": "f96d9fb98add6bd2628112fb256ae815ed2c0a13525e9746b9c9f592487c4bf0",
+    "plinder_review": "d6b184bee0c87a7e93409d27fca5c5245dc1316400f93f29b74001f531e8e5f7",
+    "pocket_geometry": "6abdaaab06908a0d769004a6da18c50ab886f113a72d5e89bca0a72b4b12a48a",
+    "pocket_receptor": "b941f16edb024b0a963d11ca4665ae23edaf209d097caeb44b1a42eedb79f2d2",
+    "reference_positions": "0bbd7db1318e8984fe6789d98478ef3652ee267d333514937570e37172c893b7",
+    "reference_termini": "0599598d37f79459619295ff147e9be31ef26b91b66f6cc84a9afcd0b029a187",
+    "reference_tiers": "4c436546a7f612896f75df2bd5327ac0df804c59e897ad73103ca27598cd574f",
+    "screen_evidence": "4fbe8eb3045f46e2fc525533d7c2954b7fbb7aba8547321e340996714d009531",
+    "screen_policy": "6a8f83c0e5d4e37aa60dd3085079f09abebecb1a4ab7cc7a02a8bdeafb0f1479"
+  },
+  "evidence_set": "1ed430e553d4d7f8b0575ef19548b4c8461ab7df6120b40dd98eeff64af37734",
+  "inputs": {
+    "posebusters.zip": "495a8f432ee5612c0dfa3cc582829f112bfca3c29dddc2db2c3a8dc7609e721c",
+    "sources/annotation_table.parquet": "4ec9dab08badd387df032d5f83ecb55c7e33b59bf49f513a2e409c497eb752d6",
+    "sources/annotation_table.review.parquet": "cb2dc4fa73cc8e3687826c2be4a6ca72ea8ee7fa33019611ca4215ed1f356de6",
+    "sources/entry_chains.selected.parquet": "f738352aada6522a73302e4c5990f0c1d976befb4ac09dba8f2798b52aef2afb",
+    "sources/entry_metadata.parquet": "fff64d7193d8bb290434a0f4654a8be30b58212ceb17e34a3d2030cc41c226e1",
+    "sources/entry_sources.parquet": "de872166f2250061c2e15c8a734c2ae1da155fd5b7e6fe17d378052cebecb80d",
+    "sources/foldbench.csv": "f0bf964ca1b9699e2036baa9bdfcc231e56181ec2a6df0f2eb24000e23cf3e0a"
+  },
+  "packages": {
+    "biopython": "1.84",
+    "numpy": "2.2.6",
+    "pandas": "2.3.3",
+    "pyarrow": "25.0.0",
+    "pydantic": "2.13.4",
+    "rdkit": "2025.3.6"
+  },
+  "policy": "a633d8770a8acbc02df8f1a9053bf909d66c7495c858e3c5e6128a2ac293d916",
+  "python": "3.10.19"
+}

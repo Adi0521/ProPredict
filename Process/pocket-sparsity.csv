@@ -1,0 +1,16 @@
+field,value,records,outside,outside_pct,primary,primary_outside
+all,all,4110,206,5.01,613,27
+source_tier,primary_review,613,27,4.4,613,27
+source_tier,sensitivity_review,2660,152,5.71,0,0
+source_tier,unresolved,837,27,3.23,0,0
+source,astex,10,1,10.0,4,1
+source,foldbench,39,1,2.56,5,0
+source,plinder,4031,204,5.06,601,26
+source,posebusters,30,0,0.0,3,0
+taxonomy,human,1925,95,4.94,221,13
+taxonomy,other_single,2185,111,5.08,392,14
+priority,component,147,4,2.72,147,4
+priority,construct,414,19,4.59,414,19
+priority,other,7,0,0.0,7,0
+priority,standard,29,3,10.34,29,3
+priority,tag_only,16,1,6.25,16,1

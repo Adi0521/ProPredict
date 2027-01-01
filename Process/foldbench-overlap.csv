@@ -1,0 +1,16 @@
+scope,added_rows,policy,new_direct_record_pairs,prior_primary_groups_after_links,new_primary_groups,total_primary_groups
+original,0,release_70,,22,0,22
+original,0,second,0,19,0,19
+original,0,reconciled,0,18,0,18
+original,0,retain_if_either_review_flags,0,17,0,17
+original,0,release_50,,12,0,12
+matched,27,release_70,,22,0,22
+matched,27,second,0,19,0,19
+matched,27,reconciled,0,18,0,18
+matched,27,retain_if_either_review_flags,0,17,0,17
+matched,27,release_50,,11,0,11
+broad,140,release_70,,22,0,22
+broad,140,second,1,18,0,18
+broad,140,reconciled,1,17,0,17
+broad,140,retain_if_either_review_flags,1,16,0,16
+broad,140,release_50,,11,0,11

@@ -1,0 +1,64 @@
+source_id,first_rejection,pocket_partial,backbone_partial,distant_sidechain_partial,extra_hetero,numbering_gap,alternate_location,incomplete_backbone,nonstandard_residue,insertion_code,zero_occupancy,pocket_hetero,hydrogen_only_hetero
+5S8I_2LY,protein residue numbering must be contiguous,False,False,False,False,True,False,False,False,False,False,False,False
+5SIS_JSM,Incomplete atom occupancy,True,True,True,True,False,False,False,True,False,False,True,False
+6M2B_EZO,Incomplete atom occupancy,True,True,True,True,False,False,False,False,False,False,True,False
+6WTN_RXT,Incomplete atom occupancy,False,True,True,True,True,False,False,True,False,False,False,False
+6Y7L_QMG,Incomplete atom occupancy,False,False,True,False,False,False,False,False,False,True,False,False
+6YQW_82I,Incomplete atom occupancy,True,True,True,False,False,False,False,False,False,False,False,False
+6ZCY_QF8,Incomplete atom occupancy,True,True,False,False,True,False,False,False,False,False,False,False
+6ZR8_QOZ,Incomplete atom occupancy,False,True,True,True,True,False,False,False,False,False,True,False
+7AKL_RK5,Unsupported polymer residue,False,False,False,True,True,False,False,True,False,False,False,False
+7BJ6_TVK,Incomplete atom occupancy,True,True,False,True,False,False,False,False,False,False,False,False
+7BTT_F8R,Incomplete atom occupancy,False,True,True,False,True,False,False,False,False,False,False,False
+7C6P_SQH,Incomplete atom occupancy,False,True,True,False,False,False,False,False,False,False,False,False
+7F5D_EUO,Incomplete atom occupancy,True,True,True,False,False,False,False,False,False,False,False,False
+7JXX_VP7,Incomplete atom occupancy,True,True,True,True,True,False,False,False,False,False,False,False
+7KLX_WOV,Incomplete atom occupancy,True,True,True,True,False,False,False,False,False,False,False,False
+7L6D_BMF,Incomplete atom occupancy,True,True,True,True,False,False,False,False,False,False,True,False
+7LB3_XXS,Incomplete atom occupancy,False,False,True,True,False,False,False,False,False,False,True,False
+7LCU_XTA,Incomplete atom occupancy,True,True,True,True,False,False,False,False,False,False,False,False
+7LT0_ONJ,Incomplete atom occupancy,False,False,True,False,False,False,False,False,False,True,False,False
+7LZD_YHY,Incomplete atom occupancy,False,True,True,True,True,False,False,False,False,False,True,False
+7N03_ZRP,Incomplete atom occupancy,True,True,True,True,False,False,False,False,False,False,False,False
+7N6F_0I1,Incomplete atom occupancy,True,True,True,True,True,False,True,False,False,False,True,False
+7NA4_1I9,Incomplete atom occupancy,True,True,True,True,False,False,False,False,False,True,False,False
+7NB4_U6Q,Incomplete atom occupancy,True,True,True,True,False,False,False,False,False,False,True,False
+7NPL_UKZ,Reference must contain protein only,False,False,False,True,True,False,False,False,False,False,False,False
+7NR8_UOE,Unsupported polymer residue,False,True,True,True,False,False,False,True,False,False,True,True
+7OCB_V88,Incomplete atom occupancy,True,True,True,True,True,False,True,False,False,False,True,False
+7OEO_V9Z,Incomplete atom occupancy,False,True,True,False,False,False,False,False,False,False,False,False
+7PL1_SFG,Incomplete atom occupancy,True,True,True,True,True,False,False,False,False,False,True,False
+7PRM_81I,Incomplete atom occupancy,True,True,True,True,False,False,False,False,False,False,False,False
+7QGP_DJ8,Reference must contain protein only,False,False,False,True,True,False,False,False,False,False,True,False
+7QPP_VDX,Incomplete atom occupancy,True,True,True,True,True,False,False,False,False,False,False,False
+7R59_I5F,Incomplete atom occupancy,False,True,True,True,False,False,False,False,False,False,False,False
+7R7R_AWJ,Incomplete atom occupancy,False,True,True,False,True,False,False,False,False,False,False,False
+7REE_4LY,Incomplete atom occupancy,True,True,True,False,True,False,False,True,False,True,False,False
+7RH3_59O,Incomplete atom occupancy,False,True,True,True,False,False,False,False,False,False,False,False
+7RUI_7QZ,,False,False,False,False,False,False,False,False,False,False,False,False
+7RWO_7WN,Incomplete atom occupancy,False,False,True,True,False,False,False,False,False,False,False,False
+7S9H_7PP,Incomplete atom occupancy,True,True,True,True,False,False,False,False,False,False,False,False
+7SED_8VD,Incomplete atom occupancy,False,True,True,True,True,False,False,False,False,False,False,False
+7T2I_E9F,Incomplete atom occupancy,False,False,True,True,False,False,False,False,False,True,False,False
+7T3F_EM0,Incomplete atom occupancy,False,True,True,True,False,False,False,False,False,False,True,False
+7U3J_L6U,Reference must contain protein only,False,False,False,True,False,False,False,False,False,False,False,False
+7UMV_NUU,Incomplete atom occupancy,False,True,True,True,False,False,False,False,False,False,False,False
+7UQ3_O2U,Incomplete atom occupancy,False,True,True,True,True,False,False,False,False,False,True,False
+7USH_82V,Incomplete atom occupancy,True,True,True,True,False,False,False,False,False,True,True,False
+7V3S_5I9,Incomplete atom occupancy,False,True,True,False,True,False,False,False,False,False,False,False
+7WPW_F15,Incomplete atom occupancy,True,True,True,True,False,False,False,False,False,False,False,False
+7XFA_D9J,Incomplete atom occupancy,True,True,True,False,False,False,False,False,False,False,False,False
+7XI7_4RI,Reference must contain protein only,False,False,False,True,False,False,False,False,False,False,False,False
+7XIJ_EJ3,Reference must contain protein only,False,False,False,True,False,False,True,False,False,False,False,False
+7ZHP_IQY,Incomplete atom occupancy,True,True,True,True,False,False,False,False,False,False,True,False
+7ZU2_DHT,Incomplete atom occupancy,True,False,True,True,True,False,False,False,False,False,False,False
+8AAU_LH0,Incomplete atom occupancy,False,True,True,True,True,False,False,False,False,False,False,False
+8AEM_LVF,Incomplete atom occupancy,True,True,True,True,False,False,False,False,False,False,False,False
+8BOM_QU6,Incomplete atom occupancy,True,True,True,False,True,False,False,False,False,False,False,False
+8BTI_RFO,Incomplete atom occupancy,False,True,True,True,True,False,False,False,False,False,False,False
+8CNH_V6U,Incomplete atom occupancy,False,True,True,True,True,False,False,True,False,False,True,False
+8DHG_T78,Incomplete atom occupancy,True,True,True,True,True,False,False,False,False,True,True,False
+8EAD_UY0,Incomplete atom occupancy,False,True,True,True,False,False,False,False,False,False,False,False
+8EXL_799,Incomplete atom occupancy,False,True,True,False,True,False,False,False,False,False,False,False
+8FLV_ZB9,Incomplete atom occupancy,True,True,True,True,False,False,False,False,False,False,True,False
+8G43_ZU6,Incomplete atom occupancy,True,True,True,True,False,False,False,False,False,False,False,False

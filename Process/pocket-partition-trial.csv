@@ -1,0 +1,13 @@
+ligand_rule,cap_pct,feasible,current_conflicts,ligand_50_conflicts,selected,unselected,excluded_bridges,pilot_standard_or_tag,selected_construct,selected_component,largest_share_pct,assignment_sha256
+ligand,10,True,1,4,260,353,91,7,177,53,10.0,b81672aaff6d1b4badbdc46b207d02bd8047ae956e1a59d0ca3c75b7675dbf09
+ligand,20,True,1,4,260,353,154,16,174,63,20.0,4d5e4cf3b86bbe0cfeb5cb90f3b886978766296ec6462f2900eea3ad510c9706
+ligand,30,True,1,1,260,353,126,17,169,71,30.0,8abbd919312fb0fb4e982a7899f801fad3923fd77424ae7655a14a2126c0eeae
+ligand,40,True,1,2,260,353,129,18,167,73,40.0,f792da3ab3c5d986b04cefc25a4afbddb449471f9ddbb0063e457bc107eba211
+ligand,50,True,1,2,260,353,56,19,172,66,50.0,2d7757a436b5643d289b1d2d115849759f8e572c9314965c5cc72229f72337dd
+ligand,100,True,1,2,260,353,114,19,153,84,71.67,1bad6ae6b6fd78da47052c833a5dd9738baa1b4082aeafbb980767e91e6c7301
+broad,10,False,,,,,,,,,,
+broad,20,False,,,,,,,,,,
+broad,30,False,,,,,,,,,,
+broad,40,True,1,0,260,353,202,1,161,69,40.0,8b98d27f8fafc7d944b6b44cc8c7f2e229445c56abfce14725318924e51a2419
+broad,50,True,1,0,260,353,172,8,175,61,50.0,e56af11505f4fbae5d3b10674fabe0b9350bd23dc4742136c9ddb2773448ef6a
+broad,100,True,1,0,260,353,215,10,156,81,100.0,3cf4a5449edf47df2fa16bb587dead37eecde9e088ae2d0253d351e2bec3808d

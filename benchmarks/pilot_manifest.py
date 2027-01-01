@@ -9,6 +9,14 @@ StableId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]
 VersionId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")]
 
 
+GROUP_FIELDS = (
+    "protein_family_group_id",
+    "pocket_group_id",
+    "ligand_series_group_id",
+    "related_system_group_id",
+)
+
+
 class PilotSplit(str, Enum):
     PILOT = "pilot"
     DEVELOPMENT = "development"
@@ -67,14 +75,8 @@ class PilotManifest(BaseModel):
         # excluded from reference evaluation. Checking all links per namespace
         # also catches transitive leakage through a row that bridges groups.
         assignment: dict[tuple[str, str], PilotSplit] = {}
-        group_fields = (
-            "protein_family_group_id",
-            "pocket_group_id",
-            "ligand_series_group_id",
-            "related_system_group_id",
-        )
         for system in self.systems:
-            for field_name in group_fields:
+            for field_name in GROUP_FIELDS:
                 key = (field_name, getattr(system, field_name))
                 previous = assignment.setdefault(key, system.split)
                 if previous != system.split:
