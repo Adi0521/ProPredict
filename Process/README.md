@@ -159,6 +159,7 @@ review. The pilot has no enrolled systems or assigned splits.
 3. [Diversity and split boundaries](pocket-dimensions.md) — why protein, pocket and ligand diversity can coexist within one group.
 4. [Partition trials](pocket-partition-trial.md) — what alternative grouping rules would change. These comparisons left the decision above in place.
 5. [Ligand crossings](pocket-ligand-crossings.md) — why three broader components span trial pools.
+6. [Review of 45 c0 pairs](pocket-c0.md) — matching depositions and testing grouping evidence.
 
 <details>
 <summary>Grouping data · review queue, audit, coverage and partition trials</summary>
@@ -172,6 +173,7 @@ review. The pilot has no enrolled systems or assigned splits.
 | Split constraints | [Capacity](pocket-dimensions-capacity.csv) · [Outside cases](pocket-dimensions-outside.csv) · [Sparsity](pocket-sparsity.csv) · [Bridges](pocket-sparsity-bridges.csv) |
 | Alternatives | [Partition trial](pocket-partition-trial.csv) · [Similarity scores](pocket-partition-scores.csv) |
 | Ligand crossings | [Components](pocket-ligand-crossings.csv) · [Paths](pocket-ligand-paths.csv) · [Protection trials](pocket-ligand-protection.csv) · [c0 sensitivity](pocket-ligand-sensitivity.csv) · [45 pairs](pocket-ligand-c0-review.csv) |
+| c0 review | [Record pairs](pocket-c0-pairs.csv) · [Source annotations](pocket-c0-sources.csv) |
 
 </details>
 

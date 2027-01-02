@@ -1,0 +1,111 @@
+"""Resolve the original c0 review packet to archived source annotations, offline."""
+
+import argparse
+from itertools import product
+from pathlib import Path
+
+import pandas as pd
+
+from benchmarks.ligand_series import ROOT
+from benchmarks.plinder_review import _read_source
+from benchmarks.pocket_ligand_crossings import path_report, replay
+from benchmarks.screen_cache import file_digest
+from benchmarks.screen_evidence import resolve_files
+
+
+def expand(paths, table, assignment):
+    """Expand score-node pairs once to all and only the selected record pairs."""
+    if not table.index.is_unique or set(assignment) - set(table.index):
+        raise ValueError("invalid selected IDs")
+    selected = table.loc[sorted(assignment)].copy()
+    selected["pool"] = selected.index.map(assignment)
+    seen = set()
+    rows = []
+    for i, row in enumerate(paths.itertuples(), 1):
+        path = list(map(int, row.node_path.split("|")))
+        a, b = path[0], path[-1]
+        if (
+            row.cluster != "c0"
+            or row.steps != len(path) - 1
+            or row.steps < 2
+            or not (row.steps == 2 or row.connected_65)
+        ):
+            raise ValueError("outside original focus")
+        if a >= b or (a, b) in seen or row.pool_a == row.pool_b:
+            raise ValueError("invalid or repeated node pair")
+        seen.add((a, b))
+        sides = []
+        for node, code, pool in ((a, row.ccd_a, row.pool_a), (b, row.ccd_b, row.pool_b)):
+            subset = selected[selected.node.eq(node)]
+            if set(subset.ligand_50) != {"c0"} or set(subset.pool) != {pool} or set(subset.ligand_ccd_code) != {code}:
+                raise ValueError("endpoint identity mismatch")
+            sides.append(subset.index)
+        if len(sides[0]) * len(sides[1]) != row.row_pairs:
+            raise ValueError("record count mismatch")
+        for left, right in product(*sides):
+            rows.append(dict(pair_id=f"C{i:02d}", node_a=a, node_b=b, system_a=left, system_b=right))
+    return pd.DataFrame(rows)
+
+
+def source_record(root, row):
+    row = row._replace(
+        source_mmcif_major_revision=int(row.source_mmcif_major_revision),
+        source_mmcif_minor_revision=int(row.source_mmcif_minor_revision),
+    )
+    path, _ = resolve_files(root, row)
+    if not row.deposit_sha256 or file_digest(path) != row.deposit_sha256:
+        raise ValueError("different source deposit")
+    cif = _read_source(path)
+    if (
+        cif["_entry.id"] != [row.entry_pdb_id.upper()]
+        or int(cif["_pdbx_audit_revision_history.major_revision"][-1]) != int(row.source_mmcif_major_revision)
+        or int(cif["_pdbx_audit_revision_history.minor_revision"][-1]) != int(row.source_mmcif_minor_revision)
+    ):
+        raise ValueError("different deposit identity")
+    codes = {
+        c
+        for chain, c in zip(cif["_atom_site.label_asym_id"], cif["_atom_site.label_comp_id"], strict=True)
+        if chain == row.ligand_asym_id
+    }
+    if codes != {row.ligand_ccd_code} or cif["_chem_comp.id"].count(row.ligand_ccd_code) != 1:
+        raise ValueError("ambiguous deposited ligand")
+    idx = cif["_chem_comp.id"].index(row.ligand_ccd_code)
+    doi = cif.get("_citation.pdbx_database_id_DOI", ["?"])[0]
+    return dict(
+        system_id=row.Index,
+        entry=row.entry_pdb_id.upper(),
+        node=row.node,
+        ccd=row.ligand_ccd_code,
+        component=" ".join(cif["_chem_comp.name"][idx].split()),
+        component_type=cif["_chem_comp.type"][idx],
+        title=" ".join(cif["_struct.title"][0].split()),
+        first_doi="" if doi in ("?", ".") else doi.lower(),
+        deposit_sha256=row.deposit_sha256,
+    )
+
+
+def packet(root, data):
+    _, table, assignment, _, _ = data
+    paths = path_report(root, *data)
+    focus = paths[paths.cluster.eq("c0") & (paths.steps.eq(2) | paths.connected_65)].sort_values(["steps", "node_path"])
+    if focus.to_csv(index=False, float_format="%.6f").encode() != (ROOT / "pocket-ligand-c0-review.csv").read_bytes():
+        raise ValueError("different focus list")
+    pairs = expand(focus, table, assignment)
+    ids = sorted(set(pairs.system_a) | set(pairs.system_b))
+    sources = pd.DataFrame(source_record(root, r) for r in table.loc[ids].itertuples())
+    return pairs, sources
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    pairs, sources = packet(args.root, replay(args.root))
+    args.output.mkdir(parents=True, exist_ok=True)
+    pairs.to_csv(args.output / "pocket-c0-pairs.csv", index=False)
+    sources.to_csv(args.output / "pocket-c0-sources.csv", index=False)
+
+
+if __name__ == "__main__":
+    main()

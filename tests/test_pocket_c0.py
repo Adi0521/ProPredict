@@ -1,0 +1,79 @@
+import pytest
+
+pd = pytest.importorskip("pandas")
+pytest.importorskip("scipy")
+pytest.importorskip("pyarrow")
+pytest.importorskip("rdkit")
+from benchmarks.pocket_c0 import expand  # noqa: E402
+
+
+def _paths(**overrides):
+    row = {
+        "cluster": "c0",
+        "pool_a": "pilot",
+        "pool_b": "evaluation",
+        "ccd_a": "AAA",
+        "ccd_b": "BBB",
+        "row_pairs": 2,
+        "node_path": "10|20|30",
+        "steps": 2,
+        "connected_65": True,
+    }
+    row.update(overrides)
+    return pd.DataFrame([row])
+
+
+def _table(rows=None):
+    rows = rows or [
+        {"system_id": "a1", "node": 10, "ligand_ccd_code": "AAA", "ligand_50": "c0"},
+        {"system_id": "a2", "node": 10, "ligand_ccd_code": "AAA", "ligand_50": "c0"},
+        {"system_id": "unselected", "node": 10, "ligand_ccd_code": "AAA", "ligand_50": "c0"},
+        {"system_id": "b1", "node": 30, "ligand_ccd_code": "BBB", "ligand_50": "c0"},
+    ]
+    return pd.DataFrame(rows).set_index("system_id")
+
+
+def _assignment():
+    return {"a1": "pilot", "a2": "pilot", "b1": "evaluation"}
+
+
+def test_expands_distinct_systems_at_a_node_and_ignores_unselected_rows():
+    result = expand(_paths(), _table(), _assignment())
+
+    assert result.columns.tolist() == ["pair_id", "node_a", "node_b", "system_a", "system_b"]
+    assert set(zip(result.system_a, result.system_b, strict=True)) == {("a1", "b1"), ("a2", "b1")}
+    assert set(zip(result.node_a, result.node_b, strict=True)) == {(10, 30)}
+    assert "unselected" not in set(result.system_a) | set(result.system_b)
+
+
+def test_expansion_is_deterministic_when_table_rows_are_reordered():
+    table = _table()
+
+    first = expand(_paths(), table, _assignment())
+    second = expand(_paths(), table.iloc[::-1], _assignment())
+
+    pd.testing.assert_frame_equal(first, second)
+
+
+@pytest.mark.parametrize(
+    "path,table,assignment",
+    [
+        (_paths(node_path="10|20|31"), _table(), _assignment()),
+        (_paths(ccd_a="ZZZ"), _table(), _assignment()),
+        (_paths(pool_b="pilot"), _table(), _assignment()),
+        (_paths(row_pairs=1), _table(), _assignment()),
+        (_paths(cluster="other"), _table(), _assignment()),
+        (_paths(steps=1), _table(), _assignment()),
+        (_paths(connected_65=False, steps=3, node_path="10|20|21|30"), _table(), _assignment()),
+    ],
+)
+def test_rejects_mismatched_or_nonfocus_path(path, table, assignment):
+    with pytest.raises(ValueError):
+        expand(path, table, assignment)
+
+
+def test_rejects_duplicate_endpoint_node_pairs():
+    paths = pd.concat([_paths(), _paths()], ignore_index=True)
+
+    with pytest.raises(ValueError):
+        expand(paths, _table(), _assignment())
