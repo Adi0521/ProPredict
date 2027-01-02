@@ -65,10 +65,13 @@ def solve(
     exclusive_field="ligand_50",
     exclusive_labels=frozenset(),
     minimize_share=False,
+    required_ids=frozenset(),
 ):
-    """Optionally minimize later concentration first, then maximize simpler pilot slots."""
+    """Maximize simpler pilot slots, optionally requiring specific rows or prioritizing concentration."""
     if not table.index.is_unique or not 0 < cap <= 100:
         raise ValueError("invalid roster or percentage cap")
+    if not set(required_ids).issubset(table.index):
+        raise ValueError("unknown required system")
     fields = ["receptor", ligand, "priority"]
     if exclusive_labels:
         if exclusive_field not in table or not set(exclusive_labels).issubset(table[exclusive_field]):
@@ -107,6 +110,13 @@ def solve(
 
     for j, q in enumerate(targets.values()):
         add([(k, 1) for k in x[:, j]], q, q)
+    if required_ids:
+        # All rows in a bucket share the same constraints. Take mandatory IDs first.
+        for i, ids in enumerate(members):
+            keep = ids.isin(required_ids)
+            if keep.any():
+                members[i] = ids[keep].append(ids[~keep])
+                add([(k, 1) for k in x[i]], keep.sum(), sizes[i])
     for i, ((side, _), ids) in enumerate(endpoints.items()):
         add([(k, 1) for k in y[i]], 0, 1)
         for j, (split, q) in enumerate(targets.items()):
@@ -145,6 +155,8 @@ def solve(
                 if key in assignment:
                     raise ValueError("reused system")
                 assignment[key] = split
+    if set(required_ids) - assignment.keys():
+        raise ValueError("required system missing from allocation")
     return assignment
 
 

@@ -167,3 +167,16 @@ def test_balance_minimizes_fraction_then_prefers_simple_pilot():
     later = [k for k, v in chosen.items() if v == "later"]
     assert t.loc[pilot, "priority"].eq("standard").all()
     assert t.loc[later, "ligand_50"].nunique() == 2
+
+
+def test_required_record_is_taken_first_from_interchangeable_bucket():
+    from benchmarks.pocket_partition_trial import solve
+
+    table = _table()
+    table.loc["d"] = table.loc["a"]
+    targets = {"pilot": 1, "test": 1}
+    chosen = solve(table, "ligand", 100, targets, required_ids={"d", "b"})
+    assert set(chosen) == {"d", "b"}
+    assert solve(table, "ligand", 100, targets, required_ids={"a", "d"}) is None
+    with pytest.raises(ValueError, match="unknown required"):
+        solve(table, "ligand", 100, targets, required_ids={"missing"})

@@ -1,0 +1,11 @@
+scenario,protected_pairs,required_records,feasible,pilot_standard_or_tag,reviewed_both_present,reviewed_crossings,core_both_present,core_crossings,feature_crossings,new_crossings,total_focus_crossings,all_release_conflicts,max_later_c0_pct,joint_conflicts,assignment_sha256
+original,0,0,True,12,45,45,8,8,8,0,45,3,43.33,1,1e4fa7982e996c6e97703cb3e54d33d3da957901345e6b81a29a207a646ae732
+other_clusters,0,0,True,12,26,21,5,5,2,32,53,1,46.67,1,75256ae7fa3c258813348b753497747733c08f57a3d066d4245a5fbea0b40caf
+core,8,0,True,12,4,4,0,0,0,16,20,1,48.33,1,a7d917447667e164dba5d3fa67806a64742c673b486aa97209de137044732329
+core_and_feature,16,0,True,12,7,4,1,0,0,17,21,1,50.0,1,bcf688f4ff85b7a3a0cb427755929675690779b73a56d7ca3cfc7f8886836726
+all_reviewed,45,0,True,11,10,0,2,0,0,10,10,1,43.33,1,6f1b3a84e400f9f3052dfc2d1a21aa6fea59de8ca721f887771b81580698aba0
+full_focus_rule,212,0,True,11,5,0,1,0,0,0,0,1,40.0,1,0a97a2ef145fc605051df5b7bdb0bfd33ba51a875d0e44c0313762cb32dcc97e
+core_retain,8,15,True,11,45,37,8,0,8,19,56,1,50.0,1,43d0abe01ae024b6c843df343adb45abd9b5ca72f3f3ff6146767a2275d36f37
+core_and_feature_retain,16,19,True,10,45,28,8,0,0,17,45,1,51.67,1,37f13a108ded8bd9c0b896cc40860107bd96a140bace98ac0e837d4bbce23c2b
+all_reviewed_retain,45,23,True,9,45,0,8,0,0,11,11,1,45.0,1,ce14eb7519e362f69d8c654a56b8507a219f663e44f6aed8c3ea54c014e2b8be
+full_focus_rule_retain,212,23,True,9,45,0,8,0,0,0,0,1,52.5,1,4a5cd81d654b0b222c1f1f0c335a8ca5e4a8ce70676af377f6b6c396b1c8362f

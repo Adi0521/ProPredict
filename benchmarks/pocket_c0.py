@@ -10,6 +10,7 @@ from rdkit.Chem import rdFMCS
 
 from benchmarks.ligand_series import ROOT
 from benchmarks.plinder_review import _read_source
+from benchmarks.pocket_c0_trial import trials
 from benchmarks.pocket_ligand_crossings import path_report, replay
 from benchmarks.screen_cache import file_digest
 from benchmarks.screen_evidence import resolve_files
@@ -164,7 +165,9 @@ def main():
     structures = pd.DataFrame(structure_table(args.root, data[1], pairs, sources))
     calls = pd.read_csv(ROOT / "pocket-c0-evidence.csv", keep_default_na=False)
     validate_evidence(structures, calls)
+    report = pd.DataFrame(trials(data, pairs, calls)).convert_dtypes()
     args.output.mkdir(parents=True, exist_ok=True)
+    report.to_csv(args.output / "pocket-c0-trials.csv", index=False)
     pairs.to_csv(args.output / "pocket-c0-pairs.csv", index=False)
     sources.to_csv(args.output / "pocket-c0-sources.csv", index=False)
     structures.to_csv(args.output / "pocket-c0-structures.csv", index=False)

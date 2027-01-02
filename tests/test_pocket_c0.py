@@ -115,3 +115,41 @@ def test_incomplete_common_graph_is_a_hold(monkeypatch):
     monkeypatch.setattr(audit.rdFMCS, "FindMCS", lambda *args, **kwargs: SimpleNamespace(canceled=True))
     with pytest.raises(ValueError, match="incomplete"):
         audit.overlap(None, None)
+
+
+def test_focus_counts_external_paths_only_between_distinct_observed_groups():
+    from scipy.sparse import csr_matrix
+
+    from benchmarks.pocket_c0_trial import focus_pairs
+
+    # Nodes 2, 4, 5 are absent from the primary roster. 6 is outside c0.
+    scores = csr_matrix(([50, 50, 65, 65, 65, 50], ([0, 2, 1, 4, 5, 6], [2, 1, 4, 5, 3, 2])), shape=(7, 7))
+    scores = scores + scores.T
+    table = pd.DataFrame(dict(node=[0, 1, 3, 6], observed=list("abcd"), ligand_50=["c0"] * 3 + ["c1"]))
+    assert focus_pairs(table, scores) == {(0, 1), (1, 3)}
+    table.loc[1, "observed"] = "a"
+    assert focus_pairs(table, scores) == {(1, 3)}
+    with pytest.raises(ValueError, match="observed groups"):
+        focus_pairs(pd.concat([table, table.iloc[:1].assign(observed="x")]), scores)
+
+
+def test_protection_links_repeated_nodes_and_transitive_neighbors():
+    from benchmarks.pocket_c0_trial import protect
+
+    table = pd.DataFrame(dict(node=[0, 0, 1, 2, 3, 4, 5], ligand_50=["c0"] * 5 + ["c1", "c1"]))
+    groups = protect(table, {(0, 1), (1, 2)})
+    assert groups.iloc[:4].nunique() == 1
+    assert groups.iloc[4] != groups.iloc[0]
+    assert groups.iloc[5:].tolist() == ["c1", "c1"]
+
+
+def test_count_distinguishes_coassignment_from_omission():
+    from benchmarks.pocket_c0_trial import count_pairs
+
+    table = _table()
+    pairs = {(10, 30)}
+    assert count_pairs(table, {"a1": "p"}, pairs) == (set(), set())
+    assert count_pairs(table, {"a1": "p", "b1": "p"}, pairs) == (pairs, set())
+    assert count_pairs(table, {"a1": "p", "a2": "p", "b1": "q"}, pairs) == (pairs, pairs)
+    with pytest.raises(ValueError, match="different pools"):
+        count_pairs(table, {"a1": "p", "a2": "q"}, pairs)
