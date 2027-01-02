@@ -77,3 +77,41 @@ def test_rejects_duplicate_endpoint_node_pairs():
 
     with pytest.raises(ValueError):
         expand(paths, _table(), _assignment())
+
+
+def test_evidence_requires_exact_coverage_code_and_reason():
+    from benchmarks.pocket_c0 import validate_evidence
+
+    table = pd.DataFrame([dict(pair_id="C01", ccd_a="A", ccd_b="B")])
+    calls = table.assign(evidence="feature", reason="common ring")
+    validate_evidence(table, calls)
+    for bad in (
+        calls.iloc[:0],
+        pd.concat([calls, calls]),
+        calls.assign(ccd_b="Z"),
+        calls.assign(reason=" "),
+        calls.assign(evidence="unknown"),
+    ):
+        with pytest.raises(ValueError):
+            validate_evidence(table, bad)
+
+
+def test_common_graph_does_not_match_open_chains_to_ring_fragments():
+    from rdkit import Chem
+
+    from benchmarks.pocket_c0 import overlap
+
+    ring = Chem.MolFromSmiles("C1CCCCC1")
+    chain = Chem.MolFromSmiles("CCCC")
+    assert overlap(ring, chain) == 0
+    assert overlap(ring, ring) == 6
+
+
+def test_incomplete_common_graph_is_a_hold(monkeypatch):
+    from types import SimpleNamespace
+
+    from benchmarks import pocket_c0 as audit
+
+    monkeypatch.setattr(audit.rdFMCS, "FindMCS", lambda *args, **kwargs: SimpleNamespace(canceled=True))
+    with pytest.raises(ValueError, match="incomplete"):
+        audit.overlap(None, None)

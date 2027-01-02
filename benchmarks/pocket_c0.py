@@ -5,6 +5,8 @@ from itertools import product
 from pathlib import Path
 
 import pandas as pd
+from rdkit import Chem
+from rdkit.Chem import rdFMCS
 
 from benchmarks.ligand_series import ROOT
 from benchmarks.plinder_review import _read_source
@@ -96,15 +98,76 @@ def packet(root, data):
     return pairs, sources
 
 
+def overlap(mol_a, mol_b):
+    """Count atoms in a connected common graph without treating this as a series call."""
+    result = rdFMCS.FindMCS(
+        [mol_a, mol_b],
+        maximizeBonds=False,
+        ringMatchesRingOnly=True,
+        completeRingsOnly=True,
+        atomCompare=rdFMCS.AtomCompare.CompareElements,
+        bondCompare=rdFMCS.BondCompare.CompareOrderExact,
+        timeout=10,
+    )
+    if result.canceled:
+        raise ValueError("incomplete common graph calculation")
+    return result.numAtoms
+
+
+def structure_table(root, table, pairs, sources):
+    source = sources.set_index("system_id", verify_integrity=True)
+    molecules = {}
+    for row in table.loc[source.index].itertuples():
+        _, path = resolve_files(
+            root,
+            row._replace(
+                source_mmcif_major_revision=int(row.source_mmcif_major_revision),
+                source_mmcif_minor_revision=int(row.source_mmcif_minor_revision),
+            ),
+        )
+        if not row.ligand_sha256 or file_digest(path) != row.ligand_sha256:
+            raise ValueError("different ligand file")
+        mol = Chem.MolFromMolBlock(path.read_text())
+        if mol is None or mol.GetNumHeavyAtoms() != int(row.ligand_num_heavy_atoms):
+            raise ValueError("invalid ligand graph")
+        molecules[row.Index] = mol
+    for pair_id, group in pairs.groupby("pair_id"):
+        info = {"pair_id": pair_id, "record_pairs": len(group)}
+        for side in ("a", "b"):
+            subset = source.loc[group["system_" + side].unique()]
+            (info["ccd_" + side],) = subset.ccd.unique()
+            info["entries_" + side] = "|".join(sorted(set(subset.entry)))
+            (info["atoms_" + side],) = {molecules[k].GetNumHeavyAtoms() for k in subset.index}
+        counts = [overlap(molecules[r.system_a], molecules[r.system_b]) for r in group.itertuples()]
+        yield dict(**info, common_min=min(counts), common_max=max(counts))
+
+
+def validate_evidence(structures, calls):
+    """Require exactly one reasoned annotation for each ordered pair in the frozen ledger."""
+    ids = ["pair_id", "ccd_a", "ccd_b"]
+    if any(t.pair_id.duplicated().any() for t in (structures, calls)) or not structures[ids].equals(calls[ids]):
+        raise ValueError("evidence coverage or endpoint mismatch")
+    if (
+        not calls.evidence.isin(["core", "feature", "limited"]).all()
+        or not calls.reason.fillna("").str.strip().ne("").all()
+    ):
+        raise ValueError("missing or unknown evidence")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    pairs, sources = packet(args.root, replay(args.root))
+    data = replay(args.root)
+    pairs, sources = packet(args.root, data)
+    structures = pd.DataFrame(structure_table(args.root, data[1], pairs, sources))
+    calls = pd.read_csv(ROOT / "pocket-c0-evidence.csv", keep_default_na=False)
+    validate_evidence(structures, calls)
     args.output.mkdir(parents=True, exist_ok=True)
     pairs.to_csv(args.output / "pocket-c0-pairs.csv", index=False)
     sources.to_csv(args.output / "pocket-c0-sources.csv", index=False)
+    structures.to_csv(args.output / "pocket-c0-structures.csv", index=False)
 
 
 if __name__ == "__main__":

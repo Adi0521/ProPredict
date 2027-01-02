@@ -173,7 +173,7 @@ review. The pilot has no enrolled systems or assigned splits.
 | Split constraints | [Capacity](pocket-dimensions-capacity.csv) · [Outside cases](pocket-dimensions-outside.csv) · [Sparsity](pocket-sparsity.csv) · [Bridges](pocket-sparsity-bridges.csv) |
 | Alternatives | [Partition trial](pocket-partition-trial.csv) · [Similarity scores](pocket-partition-scores.csv) |
 | Ligand crossings | [Components](pocket-ligand-crossings.csv) · [Paths](pocket-ligand-paths.csv) · [Protection trials](pocket-ligand-protection.csv) · [c0 sensitivity](pocket-ligand-sensitivity.csv) · [45 pairs](pocket-ligand-c0-review.csv) |
-| c0 review | [Record pairs](pocket-c0-pairs.csv) · [Source annotations](pocket-c0-sources.csv) |
+| c0 review | [Record pairs](pocket-c0-pairs.csv) · [Source annotations](pocket-c0-sources.csv) · [Structures](pocket-c0-structures.csv) · [Evidence](pocket-c0-evidence.csv) |
 
 </details>
 

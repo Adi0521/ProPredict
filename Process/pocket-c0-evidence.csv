@@ -1,0 +1,46 @@
+pair_id,ccd_a,ccd_b,evidence,reason
+C01,FUC,GAL,core,Fucose and galactose share the pyranose framework. FUC is a deoxy L sugar and the selected GAL is the D form.
+C02,FUC,MAN,core,Fucose and mannose share the substituted six-membered sugar ring with distinct oxygenation and stereochemistry.
+C03,FUC,GCS,core,Both have the pyranose framework. GCS carries an amino group and FUC is a deoxy sugar.
+C04,NAG,GPP,limited,An acetylated amino sugar and a prenyl diphosphate lack a common ring or extended framework.
+C05,ALG,RPI,core,The guanidino group and intervening carbon chain recur in both components. The phospho-arginine and guanidinobutanoate annotations are distinct.
+C06,SRO,ZCW,core,Serotonin and tryptophol share the indole ring system and a two-carbon side chain. Terminal functionality and ring substitution differ.
+C07,TYL,UB7,feature,The phenyl ring is shared. Hydroxy and acetamide groups in TYL differ from the two carboxyl groups in UB7.
+C08,GTQ,UB7,core,The benzoic acid framework recurs in both. GTQ has two hydroxyl substituents while UB7 has a second carboxyl group.
+C09,UB7,NBZ,feature,The phenyl ring alone links terephthalate and nitrobenzene. Their attached groups differ.
+C10,GAL,FRU,feature,Both are sugars. The deposited galactopyranose and fructofuranose have different ring sizes.
+C11,MAN,FRU,feature,Both are sugars. Mannopyranose has a six-membered ring and fructofuranose a five-membered ring.
+C12,GPP,XGP,feature,The shared phosphate chemistry is attached to a prenyl chain in GPP and to a sugar in XGP.
+C13,FUC,XGP,core,Both carry the pyranose ring with multiple oxygen substituents. XGP is phosphorylated and differs in stereochemistry.
+C14,NAG,FUC,core,The pyranose framework recurs in this acetylated amino sugar and deoxy sugar despite their different substituents.
+C15,NAG,FRU,feature,Both are sugars. NAG is a substituted glucopyranose and FRU is a fructofuranose.
+C16,GCS,FRU,feature,Both are sugars. The aminopyranose and furanose rings differ in size and substitution.
+C17,XGP,FRU,feature,Both are sugars. XGP is a phosphorylated glucopyranose and FRU is a fructofuranose.
+C18,NAG,GSH,limited,The N-acetyl group and peptide bonds allow short amide matches. Glutathione lacks the sugar ring.
+C19,NAG,TS5,limited,The amide fragment in an acetylated sugar is insufficient to connect it to glutathionylspermidine as a series.
+C20,TS5,ZCW,limited,Glutathionylspermidine lacks the indole core of tryptophol.
+C21,GSH,ZCW,limited,The peptide and tryptophol lack a shared ring or extended backbone.
+C22,NAG,ZCW,limited,The glucopyranose and indole ring systems are distinct.
+C23,TS5,GAL,limited,The glutathionyl conjugate lacks the galactopyranose ring.
+C24,TS5,MAN,limited,The glutathionyl conjugate lacks the mannopyranose ring.
+C25,TS5,GCS,limited,An amino group alone does not establish a common framework between glucosamine and the glutathionyl conjugate.
+C26,TS5,XGP,limited,The glutathionyl conjugate lacks the phosphorylated sugar framework.
+C27,TS5,SRO,limited,The glutathionyl conjugate lacks the indole core of serotonin.
+C28,SRO,GSH,limited,Short nitrogen-containing fragments do not connect serotonin and glutathione as a chemical series.
+C29,GSH,GAL,limited,The peptide lacks the ring system of galactopyranose.
+C30,GSH,MAN,limited,The peptide lacks the ring system of mannopyranose.
+C31,GSH,GCS,limited,The amino sugar and the peptide share only short fragments.
+C32,GSH,XGP,limited,The peptide lacks the phosphorylated sugar framework.
+C33,NAG,SRO,limited,The acetylated sugar and serotonin have distinct ring systems.
+C34,GCS,ZCW,limited,The amino sugar and tryptophol have distinct ring systems.
+C35,XGP,ZCW,limited,The phosphorylated sugar and tryptophol have distinct ring systems.
+C36,ZCW,GAL,limited,The indole framework does not recur in galactopyranose.
+C37,ZCW,MAN,limited,The indole framework does not recur in mannopyranose.
+C38,FUC,ZCW,limited,The deoxy sugar and tryptophol have distinct ring systems.
+C39,SRO,GAL,limited,The indole framework does not recur in galactopyranose.
+C40,SRO,MAN,limited,The indole framework does not recur in mannopyranose.
+C41,SRO,GCS,limited,The amino sugar and serotonin have distinct ring systems despite having amine functionality.
+C42,SRO,XGP,limited,The indole framework does not recur in the phosphorylated sugar.
+C43,FUC,SRO,limited,The deoxy sugar and serotonin have distinct ring systems.
+C44,ZCW,FRU,limited,The indole and fructofuranose have different ring systems.
+C45,SRO,FRU,limited,The indole and fructofuranose have different ring systems.
